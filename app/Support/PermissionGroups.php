@@ -75,6 +75,8 @@ class PermissionGroups
         'Payments' => [
             'payments.view',
             'payments.create',
+            'payments.correct',
+            'payments.void',
             'payments.refund',
         ],
         'Point of Sale' => [
@@ -178,6 +180,8 @@ class PermissionGroups
         'orders.view_kpis' => 'View Order KPIs',
         'invoices.view_kpis' => 'View Invoice KPIs',
         'invoices.send_email' => 'Send Invoices by Email',
+        'payments.correct' => 'Correct Payment Amount',
+        'payments.void' => 'Void Payment Entry',
     ];
 
     public static function displayName(string $permission): string

@@ -14,6 +14,20 @@ class PaymentPermissions
 
     public const LEGACY_VIEW = 'payment.view';
 
+    public const CORRECT = 'payments.correct';
+
+    public const VOID = 'payments.void';
+
+    public static function canCorrect(User $user): bool
+    {
+        return $user->can(self::VIEW) && $user->can(self::CORRECT);
+    }
+
+    public static function canVoid(User $user): bool
+    {
+        return $user->can(self::VIEW) && $user->can(self::VOID);
+    }
+
     public static function canCreate(User $user): bool
     {
         return self::hasAnyPermission($user, [self::CREATE, self::LEGACY_CREATE]);

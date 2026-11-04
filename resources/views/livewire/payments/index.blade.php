@@ -21,20 +21,20 @@
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <flux:heading size="xl">{{ __('All Payments') }}</flux:heading>
-                <flux:text class="text-zinc-500">{{ __('Track all received payments and adjust amounts when required.') }}</flux:text>
+                <flux:text class="text-zinc-500">{{ __('Track received payments and review their correction history.') }}</flux:text>
             </div>
         </div>
     </flux:card>
 
     <div class="grid gap-4 sm:grid-cols-2">
         <flux:card class="text-center">
-            <flux:text class="text-sm text-zinc-500">{{ __('Total Amount') }}</flux:text>
+            <flux:text class="text-sm text-zinc-500">{{ __('Total Amount (Active Payments)') }}</flux:text>
             <flux:heading size="lg" class="mt-1 font-mono text-emerald-600 dark:text-emerald-400">
                 {{ money_tzs($stats['total_amount']) }}
             </flux:heading>
         </flux:card>
         <flux:card class="text-center">
-            <flux:text class="text-sm text-zinc-500">{{ __('Total Payments') }}</flux:text>
+            <flux:text class="text-sm text-zinc-500">{{ __('Total Active Payments') }}</flux:text>
             <flux:heading size="lg" class="mt-1">
                 {{ number_format($stats['total_count']) }}
             </flux:heading>
@@ -86,7 +86,16 @@
                 </flux:button>
             </div>
         </div>
+        <div class="mt-4">
+            <flux:checkbox wire:model.live="includeVoided" :label="__('Include voided payment entries')" />
+        </div>
     </flux:card>
+
+    @if (! $showEditAmountModal)
+        @error('payment')
+            <flux:callout variant="danger" icon="exclamation-circle">{{ $message }}</flux:callout>
+        @enderror
+    @endif
 
     <flux:card>
         @if ($payments->isEmpty())
@@ -108,9 +117,8 @@
                             <th class="px-4 py-3">{{ __('Method') }}</th>
                             <th class="px-4 py-3">{{ __('Reference') }}</th>
                             <th class="px-4 py-3">{{ __('Received By') }}</th>
-                            @if ($canEditAmounts)
-                                <th class="px-4 py-3 text-right">{{ __('Actions') }}</th>
-                            @endif
+                            <th class="px-4 py-3">{{ __('Status') }}</th>
+                            <th class="px-4 py-3 text-right">{{ __('Actions') }}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
@@ -124,7 +132,7 @@
                                 </td>
                                 <td class="px-4 py-3 whitespace-nowrap">
                                     @if ($payment->order)
-                                        <a href="{{ route('orders.show', $payment->order) }}" wire:navigate class="text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300">
+                                        <a href="{{ route('orders.show', $payment->order) }}" wire:navigate class="text-[var(--tm-accent)] hover:underline">
                                             {{ $payment->order->order_no }}
                                         </a>
                                     @else
@@ -146,14 +154,35 @@
                                 <td class="px-4 py-3">
                                     {{ $payment->receiver?->name ?? '-' }}
                                 </td>
-                                @if ($canEditAmounts)
-                                    <td class="px-4 py-3 text-right">
-                                        <flux:button size="xs" variant="ghost" wire:click="openEditAmountModal({{ $payment->id }})">
-                                            <x-icon name="edit" class="mr-1 size-4" />
-                                            {{ __('Edit Amount') }}
-                                        </flux:button>
-                                    </td>
-                                @endif
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                    @if ($payment->trashed())
+                                        <flux:badge color="red" size="sm">{{ __('Voided') }}</flux:badge>
+                                    @elseif ($payment->isGatewayLinked())
+                                        <flux:badge size="sm">{{ __('Gateway payment') }}</flux:badge>
+                                    @else
+                                        <flux:badge color="green" size="sm">{{ __('Active') }}</flux:badge>
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3 text-right">
+                                    <div class="flex justify-end gap-2">
+                                        @if ($payment->corrections_count > 0)
+                                            <flux:button size="xs" variant="ghost" wire:click="openHistoryModal({{ $payment->id }})">
+                                                {{ __('History') }} ({{ $payment->corrections_count }})
+                                            </flux:button>
+                                        @endif
+                                        @if ($canEditAmounts && ! $payment->trashed() && ! $payment->isGatewayLinked())
+                                            <flux:button size="xs" variant="ghost" wire:click="openEditAmountModal({{ $payment->id }})">
+                                                <x-icon name="edit" class="mr-1 size-4" />
+                                                {{ __('Correct Amount') }}
+                                            </flux:button>
+                                        @endif
+                                        @if ($canVoidPayments && ! $payment->trashed() && ! $payment->isGatewayLinked())
+                                            <flux:button size="xs" variant="ghost" wire:click="openVoidPaymentModal({{ $payment->id }})">
+                                                {{ __('Void Entry') }}
+                                            </flux:button>
+                                        @endif
+                                    </div>
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -171,13 +200,24 @@
     <flux:modal wire:model="showEditAmountModal" class="w-full max-w-md">
         <div class="space-y-4">
             <div>
-                <flux:heading size="lg">{{ __('Edit Payment Amount') }}</flux:heading>
-                <flux:text class="text-zinc-500">{{ __('Only superadmin can update payment amount.') }}</flux:text>
+                <flux:heading size="lg">{{ $voidingPayment ? __('Void Payment Entry') : __('Correct Payment Amount') }}</flux:heading>
+                <flux:text class="text-zinc-500">
+                    {{ __('Order') }}: {{ $editingOrderNo }} · {{ __('Current amount') }}: {{ money_tzs($originalAmount ?: 0) }}
+                </flux:text>
+                <flux:text class="mt-2 text-zinc-500">
+                    {{ $voidingPayment
+                        ? __('This entry will be excluded from payment totals. Its original details and the reason will remain in history. This does not refund money.')
+                        : __('The order balance will be recalculated. The original amount, your name and reason will remain in history.') }}
+                </flux:text>
             </div>
 
-            <form wire:submit="updateAmount" class="space-y-4">
+            <form wire:submit="{{ $voidingPayment ? 'voidPayment' : 'updateAmount' }}" class="space-y-4">
+                @error('payment')
+                    <flux:callout variant="danger">{{ $message }}</flux:callout>
+                @enderror
+                @if (! $voidingPayment)
                 <div>
-                    <flux:label for="editingAmount">{{ __('Amount') }}</flux:label>
+                    <flux:label for="editingAmount">{{ __('Correct amount') }} *</flux:label>
                     <x-money-input
                         id="editingAmount"
                         step="0.01"
@@ -188,16 +228,52 @@
                         <flux:text class="mt-1 text-sm text-red-500">{{ $message }}</flux:text>
                     @enderror
                 </div>
+                @endif
+
+                <div>
+                    <flux:label for="correctionReason">{{ __('Reason for correction') }} *</flux:label>
+                    <flux:textarea id="correctionReason" wire:model="correctionReason" rows="3" maxlength="1000" placeholder="Explain what was entered incorrectly..." />
+                    @error('correctionReason')
+                        <flux:text class="mt-1 text-sm text-red-500">{{ $message }}</flux:text>
+                    @enderror
+                </div>
 
                 <div class="flex justify-end gap-2">
                     <flux:button type="button" variant="ghost" wire:click="$set('showEditAmountModal', false)">
                         {{ __('Cancel') }}
                     </flux:button>
-                    <flux:button type="submit">
-                        {{ __('Save Changes') }}
+                    <flux:button type="submit" :variant="$voidingPayment ? 'danger' : 'primary'" wire:loading.attr="disabled" wire:target="updateAmount,voidPayment">
+                        {{ $voidingPayment ? __('Confirm Void') : __('Save Correction') }}
                     </flux:button>
                 </div>
             </form>
+        </div>
+    </flux:modal>
+
+    <flux:modal wire:model="showHistoryModal" class="w-full max-w-xl">
+        <div class="space-y-4">
+            <flux:heading size="lg">{{ __('Payment Correction History') }}</flux:heading>
+            @if ($historyPayment)
+                <flux:text>{{ __('Payment entry') }} #{{ $historyPayment->id }}</flux:text>
+                @forelse ($historyPayment->corrections as $correction)
+                    <div class="space-y-2 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
+                        <div class="flex flex-wrap justify-between gap-2">
+                            <flux:heading>{{ $correction->action === 'voided' ? __('Entry Voided') : __('Amount Corrected') }}</flux:heading>
+                            <flux:text class="text-sm text-zinc-500">{{ $correction->created_at->format('M d, Y H:i') }}</flux:text>
+                        </div>
+                        <flux:text>
+                            {{ money_tzs($correction->old_amount) }} → {{ $correction->new_amount === null ? __('Voided') : money_tzs($correction->new_amount) }}
+                        </flux:text>
+                        <flux:text class="whitespace-pre-wrap break-words">{{ $correction->reason }}</flux:text>
+                        <flux:text class="text-sm text-zinc-500">{{ __('By') }} {{ $correction->corrected_by_name }}</flux:text>
+                    </div>
+                @empty
+                    <flux:text>{{ __('No corrections recorded.') }}</flux:text>
+                @endforelse
+            @endif
+            <div class="flex justify-end">
+                <flux:button variant="ghost" wire:click="$set('showHistoryModal', false)">{{ __('Close') }}</flux:button>
+            </div>
         </div>
     </flux:modal>
 </flux:main>

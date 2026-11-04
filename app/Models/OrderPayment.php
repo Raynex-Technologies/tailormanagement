@@ -6,6 +6,7 @@ use App\Models\Concerns\BranchScoped;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class OrderPayment extends Model
@@ -36,6 +37,7 @@ class OrderPayment extends Model
             'payment_transaction_id' => 'integer',
             'paid_at' => 'datetime',
             'raw_payload' => 'array',
+            'correction_version' => 'integer',
         ];
     }
 
@@ -57,5 +59,17 @@ class OrderPayment extends Model
     public function transaction(): BelongsTo
     {
         return $this->belongsTo(PaymentTransaction::class, 'payment_transaction_id');
+    }
+
+    public function corrections(): HasMany
+    {
+        return $this->hasMany(OrderPaymentCorrection::class)->orderByDesc('version');
+    }
+
+    public function isGatewayLinked(): bool
+    {
+        return $this->payment_transaction_id !== null
+            || filled($this->gateway)
+            || filled($this->gateway_reference);
     }
 }

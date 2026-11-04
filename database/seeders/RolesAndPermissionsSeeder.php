@@ -193,6 +193,9 @@ class RolesAndPermissionsSeeder extends Seeder
             // Payments
             'payments.view',
             'payments.create',
+            // Correction and void are opt-in for every role except superadmin.
+            'payments.correct',
+            'payments.void',
             'payments.refund',
 
             // Point of Sale
@@ -302,7 +305,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'superadmin' => $allPermissions,
 
             // -----------------------------------------------------------------
-            // ADMIN: All permissions except superadmin-only (messages.any_branch)
+            // ADMIN: Broad access; cross-branch messaging and payment corrections are opt-in.
             // -----------------------------------------------------------------
             'admin' => [
                 'dashboard.view',
