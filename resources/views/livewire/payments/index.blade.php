@@ -1,9 +1,13 @@
-<flux:main class="space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-        <flux:breadcrumbs.item :href="route('orders.index')" wire:navigate>{{ __('Orders') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Payments') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<flux:main class="studio-workspace space-y-4">
+    <x-studio.workspace-header :title="__('Payments')" :subtitle="__('Track received payments and review their correction history.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item :href="route('orders.index')" wire:navigate>{{ __('Orders') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ __('Payments') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+    </x-studio.workspace-header>
 
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle">
@@ -16,30 +20,6 @@
             {{ session('error') }}
         </flux:callout>
     @endif
-
-    <flux:card>
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('All Payments') }}</flux:heading>
-                <flux:text class="text-zinc-500">{{ __('Track received payments and review their correction history.') }}</flux:text>
-            </div>
-        </div>
-    </flux:card>
-
-    <div class="grid gap-4 sm:grid-cols-2">
-        <flux:card class="text-center">
-            <flux:text class="text-sm text-zinc-500">{{ __('Total Amount (Active Payments)') }}</flux:text>
-            <flux:heading size="lg" class="mt-1 font-mono text-emerald-600 dark:text-emerald-400">
-                {{ money_tzs($stats['total_amount']) }}
-            </flux:heading>
-        </flux:card>
-        <flux:card class="text-center">
-            <flux:text class="text-sm text-zinc-500">{{ __('Total Active Payments') }}</flux:text>
-            <flux:heading size="lg" class="mt-1">
-                {{ number_format($stats['total_count']) }}
-            </flux:heading>
-        </flux:card>
-    </div>
 
     <flux:card>
         <div class="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
@@ -56,11 +36,9 @@
             @endif
 
             <div class="{{ $branches->isNotEmpty() ? 'xl:col-span-2' : 'xl:col-span-3' }}">
-                <flux:label for="search">{{ __('Order Number') }}</flux:label>
-                <flux:input
-                    id="search"
+                <flux:input label="{{ __('Search') }}"
                     wire:model.live.debounce.300ms="search"
-                    placeholder="Search by order no..."
+                    placeholder="{{ __('Search order or payment reference...') }}"
                     icon="magnifying-glass"
                 />
             </div>
@@ -76,13 +54,13 @@
             </div>
 
             <div class="flex items-end gap-2 xl:col-span-1">
-                <flux:select wire:model.live="perPage" class="w-24">
+                <flux:select wire:model.live="perPage" label="{{ __('Rows') }}" class="min-w-16">
                     <flux:select.option value="15">15</flux:select.option>
                     <flux:select.option value="25">25</flux:select.option>
                     <flux:select.option value="50">50</flux:select.option>
                 </flux:select>
                 <flux:button variant="ghost" wire:click="clearFilters">
-                    <x-icon name="close" class="size-4" />
+                    {{ __('Reset') }}
                 </flux:button>
             </div>
         </div>
@@ -90,6 +68,24 @@
             <flux:checkbox wire:model.live="includeVoided" :label="__('Include voided payment entries')" />
         </div>
     </flux:card>
+
+    <x-studio.metrics aria-label="{{ __('Filtered payment totals') }}">
+        <x-studio.metric :label="__('Active payments')" :value="number_format($stats['total_count'])" />
+        <x-studio.metric :label="__('Amount received')" :value="money_tzs($stats['total_amount'])" />
+    </x-studio.metrics>
+
+    @if ($matchingOrder)
+        @php($summary = $matchingOrder->financialSummary())
+        <div class="studio-panel flex flex-wrap items-center justify-between gap-3" data-payment-order-summary>
+            <a class="studio-link font-semibold" href="{{ route('orders.show', $matchingOrder) }}" wire:navigate>{{ $matchingOrder->order_no }}</a>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                <span>{{ __('Order total') }} <strong class="tabular-nums">{{ money_tzs($summary['total']) }}</strong></span>
+                <span>{{ __('Paid to date') }} <strong class="tabular-nums">{{ money_tzs($summary['paid']) }}</strong></span>
+                <span>{{ __('Current balance') }} <strong class="tabular-nums">{{ money_tzs($summary['balance']) }}</strong></span>
+                <flux:badge size="sm" color="{{ $summary['status']->color() }}">{{ $summary['status']->label() }}</flux:badge>
+            </div>
+        </div>
+    @endif
 
     @if (! $showEditAmountModal)
         @error('payment')
@@ -105,7 +101,7 @@
                 <flux:text class="text-zinc-500">{{ __('Try changing the selected filters.') }}</flux:text>
             </div>
         @else
-            <div class="overflow-x-auto custom-scrollbar-light">
+            <div class="overflow-x-auto custom-scrollbar-light" role="region" aria-label="{{ __('Payments and corrections') }}" tabindex="0">
                 <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                     <thead>
                         <tr class="text-left text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -142,7 +138,7 @@
                                 <td class="px-4 py-3">
                                     {{ $payment->order?->customer?->name ?? '-' }}
                                 </td>
-                                <td class="px-4 py-3 text-right font-medium text-emerald-600 dark:text-emerald-400">
+                                <td @class(['whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums', 'text-zinc-500' => $payment->trashed(), 'text-emerald-700 dark:text-emerald-400' => ! $payment->trashed()])>
                                     {{ money_tzs($payment->amount) }}
                                 </td>
                                 <td class="px-4 py-3">

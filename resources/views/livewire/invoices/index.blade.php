@@ -1,20 +1,7 @@
-<div x-data="{ filtersOpen: false }">
+<div class="studio-workspace" x-data="{ filtersOpen: @js((bool) ($dateFrom || $dateTo || $perPage !== 15)) }">
     <flux:main class="p-0">
-        <section
-            class="mb-6 overflow-hidden rounded-2xl p-5 text-white shadow-lg sm:p-6"
-            style="background: linear-gradient(135deg, var(--tm-hero) 0%, color-mix(in srgb, var(--tm-hero) 88%, #ffffff 12%) 100%);"
-            data-theme-hero data-invoices-workspace-header
-        >
-            <flux:breadcrumbs class="mb-5 text-white/70">
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
-                <flux:breadcrumbs.item class="!text-white">{{ __('Invoices') }}</flux:breadcrumbs.item>
-            </flux:breadcrumbs>
-
-            <div>
-                <flux:heading size="xl" class="!text-white">{{ __('Invoices') }}</flux:heading>
-                <p class="mt-1 text-sm text-white/70">{{ __('View, track and manage customer invoices.') }}</p>
-            </div>
-        </section>
+        <x-studio.workspace-header :title="__('Invoices')" data-invoices-workspace-header :subtitle="__('View, track and manage customer invoices.')">
+        </x-studio.workspace-header>
 
         @if ($canViewKpis)
             @php
@@ -98,21 +85,9 @@
             </flux:callout>
         @endif
 
-        <div class="mb-4 flex justify-end">
-            <flux:button
-                variant="ghost"
-                icon="funnel"
-                x-on:click="filtersOpen = ! filtersOpen"
-                x-bind:aria-expanded="filtersOpen"
-                aria-controls="invoice-filters"
-            >
-                {{ __('Filters') }}
-            </flux:button>
-        </div>
-
-        <flux:card id="invoice-filters" x-show="filtersOpen" x-collapse x-cloak class="mb-6" wire:key="invoice-filter-panel">
-            <div class="flex flex-wrap items-end gap-4">
-                <div class="min-w-0 basis-full sm:basis-72 sm:grow">
+        <flux:card class="mb-4 space-y-4" wire:key="invoice-filter-panel">
+            <div class="flex flex-wrap items-end gap-3">
+                <div class="min-w-0 flex-1 basis-48">
                     <flux:input
                         wire:model.live.debounce.300ms="search"
                         label="{{ __('Search') }}"
@@ -120,11 +95,17 @@
                         icon="magnifying-glass"
                     />
                 </div>
+                <flux:button variant="outline" icon="funnel" x-on:click="filtersOpen = ! filtersOpen"
+                    x-bind:aria-expanded="filtersOpen" aria-controls="invoice-filters">
+                    {{ __('Filters') }}
+                </flux:button>
+            </div>
+            <div id="invoice-filters" x-show="filtersOpen" x-collapse x-cloak class="flex flex-wrap items-end gap-3">
                 <div class="min-w-0 basis-full sm:basis-48 sm:grow">
-                    <flux:input wire:model.live="dateFrom" type="date" label="{{ __('From date') }}" />
+                    <flux:input wire:model.live="dateFrom" type="date" label="{{ __('From') }}" />
                 </div>
                 <div class="min-w-0 basis-full sm:basis-48 sm:grow">
-                    <flux:input wire:model.live="dateTo" type="date" label="{{ __('To date') }}" />
+                    <flux:input wire:model.live="dateTo" type="date" label="{{ __('To') }}" />
                 </div>
                 <div class="min-w-0 basis-24 grow sm:grow-0">
                     <flux:select wire:model.live="perPage" label="{{ __('Rows') }}">
@@ -143,7 +124,7 @@
         </flux:card>
 
         <flux:card data-invoice-list>
-            <div class="overflow-x-auto custom-scrollbar-light">
+            <div class="overflow-x-auto custom-scrollbar-light" role="region" aria-label="{{ __('Invoice list') }}" tabindex="0">
                 <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                     <thead>
                         <tr class="text-left text-sm font-semibold text-zinc-900 dark:text-white">

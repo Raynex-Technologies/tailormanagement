@@ -1,17 +1,14 @@
 <div>
     <flux:main class="p-0">
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('Dashboard') }}</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>{{ __('Administration') }}</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>{{ __('Settings') }}</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-
-        <div class="mt-4">
-            <flux:heading size="xl">{{ __('Business Settings') }}</flux:heading>
-            <flux:text class="text-zinc-500 dark:text-zinc-400">
-                {{ __('Manage business profile, orders, payments, taxes, and invoice settings.') }}
-            </flux:text>
-        </div>
+        <x-studio.workspace-header :title="__('Business Settings')" :subtitle="__('Manage business profile, orders, payments, taxes, and invoice settings.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('Dashboard') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ __('Administration') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ __('Settings') }}</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
+        </x-studio.workspace-header>
 
         @if (session('success'))
             <flux:callout class="mt-4" variant="success" icon="check-circle">
@@ -136,11 +133,11 @@
                                 <div class="flex items-start justify-between gap-4">
                                     <div>
                                         <flux:label>{{ __('Navigation & Page Hero') }}</flux:label>
-                                        <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ __('Used for the main sidebar and major page headers.') }}</p>
+                                        <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ __('Used for the sidebar, top navigation, and page headers.') }}</p>
                                     </div>
                                     <input type="color" wire:model.live="ui_primary_color" value="{{ $previewPrimary }}" class="h-10 w-14 rounded border border-zinc-300 bg-transparent p-1 dark:border-zinc-600" />
                                 </div>
-                                <input type="text" wire:model.live.debounce.300ms="ui_primary_color" placeholder="#111827" class="mt-3 block w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-900" />
+                                <input type="text" wire:model.live.debounce.300ms="ui_primary_color" placeholder="{{ \App\Support\SystemUiSettings::DEFAULT_PRIMARY }}" class="mt-3 block w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-600 dark:bg-zinc-900" />
                                 @error('ui_primary_color') <p class="mt-1 text-sm text-red-500">{{ $message }}</p> @enderror
                             </div>
 
@@ -173,30 +170,24 @@
                             <div class="mb-4 flex items-center justify-between">
                                 <div>
                                     <h3 class="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{{ __('Live Preview') }}</h3>
-                                    <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Sidebar, active item, button, and accent badge.') }}</p>
+                                    <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Sidebar, top navigation, and page header.') }}</p>
                                 </div>
                                 <span class="rounded-full px-3 py-1 text-xs font-semibold" style="background-color: {{ $previewAccent }}; color: {{ $previewAccentText }};">{{ __('Accent') }}</span>
                             </div>
 
-                            <div class="overflow-hidden rounded-xl shadow-sm">
-                                <div class="p-4" style="background-color: {{ $previewPrimary }}; color: {{ $previewPrimaryText }};">
-                                    <div class="mb-4 flex items-center gap-3">
-                                        <div class="flex size-9 items-center justify-center rounded-lg font-bold" style="background-color: {{ $previewAccent }}; color: {{ $previewAccentText }};">T</div>
-                                        <div class="font-semibold">{{ $business_name ?: __('TailorPro') }}</div>
-                                    </div>
-                                    <div class="space-y-2">
-                                        <div class="rounded-lg px-3 py-2 text-sm opacity-75">{{ __('Dashboard') }}</div>
-                                        <div class="rounded-lg px-3 py-2 text-sm font-semibold" style="background-color: {{ $previewAccent }}; color: {{ $previewAccentText }};">{{ __('Active Menu Item') }}</div>
-                                        <div class="rounded-lg px-3 py-2 text-sm opacity-75">{{ __('Orders') }}</div>
-                                    </div>
+                            <div class="grid gap-2 rounded-xl border border-zinc-200 bg-zinc-100 p-2 text-xs sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] dark:border-zinc-700 dark:bg-zinc-900">
+                                <div class="space-y-3 rounded-lg p-3" style="background-color: {{ $previewPrimary }}; color: {{ $previewPrimaryText }};">
+                                    <div class="break-words font-semibold">{{ $business_name ?: __('TailorPro') }}</div>
+                                    <div>{{ __('Dashboard') }}</div>
+                                    <div class="border-s-4 ps-2 font-semibold" style="border-color: {{ $previewAccent }};">{{ __('Orders') }}</div>
                                 </div>
-                                <div class="space-y-4 bg-white p-4 dark:bg-zinc-900">
-                                    <button type="button" class="rounded-lg px-4 py-2 text-sm font-semibold shadow-sm transition hover:opacity-90" style="background-color: {{ $previewSecondary }}; color: {{ $previewSecondaryText }};">
-                                        {{ __('Primary Button') }}
-                                    </button>
-                                    <div class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
-                                        <div class="mb-2 h-2 w-24 rounded-full" style="background-color: {{ $previewAccent }};"></div>
-                                        <p class="text-sm text-zinc-600 dark:text-zinc-300">{{ __('Important action highlights and focus accents use the secondary accent color.') }}</p>
+                                <div class="grid gap-2">
+                                    <div class="rounded-lg p-3" style="background-color: {{ $previewPrimary }}; color: {{ $previewPrimaryText }};">
+                                        {{ __('Search workspace') }}
+                                    </div>
+                                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg p-3" style="background-color: {{ $previewPrimary }}; color: {{ $previewPrimaryText }};">
+                                        <span class="font-semibold">{{ __('Orders Management') }}</span>
+                                        <span class="rounded-md px-2.5 py-1.5 font-semibold" style="background-color: {{ $previewSecondary }}; color: {{ $previewSecondaryText }};">{{ __('New Order') }}</span>
                                     </div>
                                 </div>
                             </div>

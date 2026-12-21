@@ -18,6 +18,10 @@ class SyncGuestCart
 
     public function handle(Request $request, Closure $next): Response
     {
+        if (! module_enabled('storefront')) {
+            return $next($request);
+        }
+
         $user = $request->user();
 
         if ($user) {

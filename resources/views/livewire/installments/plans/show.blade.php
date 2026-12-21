@@ -1,11 +1,19 @@
 <div>
     <flux:main class="space-y-6">
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-            <flux:breadcrumbs.item :href="route('installments.dashboard')" wire:navigate>{{ __('Installments') }}</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item :href="route('installments.plans.index')" wire:navigate>{{ __('Plans') }}</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>{{ $plan->plan_no }}</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
+        <x-studio.workspace-header :title="$plan->plan_no" :subtitle="__('Review scheduled installments, recorded payments, and the remaining balance.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                    <flux:breadcrumbs.item :href="route('installments.dashboard')" wire:navigate>{{ __('Installments') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item :href="route('installments.plans.index')" wire:navigate>{{ __('Plans') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ $plan->plan_no }}</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
+
+            <x-slot:meta>
+                {{ collect([$plan->customer?->name, $plan->package_name])->filter()->implode(' · ') }}
+            </x-slot:meta>
+        </x-studio.workspace-header>
 
         @if (session('success'))
             <div class="rounded-xl border border-green-200 bg-green-50 p-4 text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400">
@@ -13,37 +21,33 @@
             </div>
         @endif
 
-        <div class="rounded-2xl border border-zinc-200/50 bg-white p-6 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                    <h1 class="text-xl font-bold text-zinc-900 dark:text-white">{{ $plan->plan_no }}</h1>
-                    <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ $plan->customer?->name }} Â· {{ $plan->package_name }}</p>
-                </div>
-
+        <div class="grid grid-cols-2 gap-3 wrap-break-word xl:grid-cols-4">
+            <div class="rounded-2xl border border-zinc-200/50 bg-white p-5 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">
+                <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Package Price') }}</p>
+                <p class="mt-2 text-xl font-bold tabular-nums text-zinc-900 sm:text-2xl dark:text-white">{{ money_tzs($plan->package_price) }}</p>
+            </div>
+            <div class="rounded-2xl border border-zinc-200/50 bg-white p-5 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">
+                <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Total Paid') }}</p>
+                <p class="mt-2 text-xl font-bold tabular-nums text-emerald-600 sm:text-2xl dark:text-emerald-400">{{ money_tzs($plan->total_paid) }}</p>
+            </div>
+            <div class="rounded-2xl border border-zinc-200/50 bg-white p-5 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50 max-sm:order-first max-sm:col-span-2" data-installment-balance>
+                <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Remaining Balance') }}</p>
+                <p class="mt-2 text-2xl font-bold text-amber-600 dark:text-amber-400">{{ money_tzs($plan->remaining_balance) }}</p>
+                @if ($nextSchedule && $plan->remaining_balance > 0.01 && $plan->status?->value === 'active')
+                    <div class="mt-3 border-t border-zinc-200 pt-3 text-sm dark:border-zinc-700" data-installment-due>
+                        <p class="text-zinc-500 dark:text-zinc-400">{{ $nextSchedule->isOverdue() ? __('Past due') : __('Next installment') }}</p>
+                        <p class="font-medium">{{ money_tzs($nextSchedule->outstanding_amount) }} <span aria-hidden="true">·</span> {{ $nextSchedule->due_date->format('d M Y') }}</p>
+                    </div>
+                @endif
                 @can('recordPayment', $plan)
-                    @if($plan->remaining_balance > 0.01 && $plan->status?->value === 'active')
-                        <flux:button wire:click="openPaymentModal" variant="primary">
+                    @if ($plan->remaining_balance > 0.01 && $plan->status?->value === 'active')
+                        <flux:button class="mt-3" size="sm" wire:click="openPaymentModal" variant="primary">
                             {{ __('Record Payment') }}
                         </flux:button>
                     @endif
                 @endcan
             </div>
-        </div>
-
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div class="rounded-2xl border border-zinc-200/50 bg-white p-5 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">
-                <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Package Price') }}</p>
-                <p class="mt-2 text-2xl font-bold text-zinc-900 dark:text-white">{{ money_tzs($plan->package_price) }}</p>
-            </div>
-            <div class="rounded-2xl border border-zinc-200/50 bg-white p-5 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">
-                <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Total Paid') }}</p>
-                <p class="mt-2 text-2xl font-bold text-emerald-600 dark:text-emerald-400">{{ money_tzs($plan->total_paid) }}</p>
-            </div>
-            <div class="rounded-2xl border border-zinc-200/50 bg-white p-5 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">
-                <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Remaining Balance') }}</p>
-                <p class="mt-2 text-2xl font-bold text-amber-600 dark:text-amber-400">{{ money_tzs($plan->remaining_balance) }}</p>
-            </div>
-            <div class="rounded-2xl border border-zinc-200/50 bg-white p-5 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">
+            <div class="rounded-2xl border border-zinc-200/50 bg-white p-5 shadow-sm max-sm:col-span-2 dark:border-zinc-700/50 dark:bg-zinc-800/50">
                 <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Status') }}</p>
                 <div class="mt-2 flex items-center gap-2">
                     <flux:badge size="sm" color="{{ $plan->status?->color() ?? 'zinc' }}">

@@ -78,28 +78,31 @@ class SystemUiSettingsTest extends TestCase
     public function test_modern_shell_and_page_heroes_consume_semantic_theme_tokens(): void
     {
         $css = file_get_contents(resource_path('css/app.css'));
-        $sidebar = file_get_contents(resource_path('views/layouts/app/sidebar.blade.php'));
+        $studio = file_get_contents(resource_path('css/studio.css'));
         $orders = file_get_contents(resource_path('views/livewire/orders/index.blade.php'));
         $invoices = file_get_contents(resource_path('views/livewire/invoices/index.blade.php'));
         $users = file_get_contents(resource_path('views/livewire/users/index.blade.php'));
+        $workspaceHeader = file_get_contents(resource_path('views/components/studio/workspace-header.blade.php'));
 
-        $this->assertStringContainsString('var(--tm-sidebar)', $sidebar);
-        $this->assertStringContainsString('var(--tm-primary-action)', $sidebar);
+        $this->assertStringContainsString('var(--tm-sidebar)', $studio);
+        $this->assertStringContainsString('var(--tm-primary-action)', $studio);
         $settingsNavigation = file_get_contents(resource_path('views/components/administration/settings-navigation.blade.php'));
-        $catalog = file_get_contents(resource_path('views/livewire/order-catalog/index.blade.php'));
+        $catalog = file_get_contents(resource_path('views/components/orders/catalog-navigation.blade.php'));
 
-        $this->assertStringContainsString('var(--tm-accent)', $sidebar);
-        $this->assertStringContainsString('app-profile-accent', $sidebar);
+        $this->assertStringContainsString('var(--tm-accent)', $studio);
         $this->assertStringContainsString('var(--tm-primary-action)', $css);
-        $this->assertStringContainsString('var(--tm-hero)', $orders);
-        $this->assertStringContainsString('var(--tm-hero)', $invoices);
-        $this->assertStringContainsString('var(--tm-hero)', $users);
+        $this->assertStringContainsString('<x-studio.workspace-header', $orders);
+        $this->assertStringContainsString('var(--tm-hero)', $studio);
+        $this->assertStringContainsString('<x-studio.workspace-header', $invoices);
+        $this->assertStringContainsString('<x-studio.workspace-header', $users);
+        $this->assertStringContainsString('data-theme-hero', $workspaceHeader);
         $this->assertStringContainsString('tm-active', $settingsNavigation);
         $this->assertStringContainsString('tm-active', $catalog);
         $this->assertStringContainsString('[data-flux-breadcrumbs-item] > a > svg', $css);
         $this->assertStringContainsString('[role="tab"][aria-selected="true"]', $css);
         $this->assertSame('#111827', SystemUiSettings::foreground('#F4F4A1'));
         $this->assertSame('#FFFFFF', SystemUiSettings::foreground('#1B315F'));
+        $this->assertSame('#000000', SystemUiSettings::foreground('#777777'));
         $this->assertStringContainsString('.badge-warning', $css);
         $this->assertStringContainsString('#D97706', $css);
     }
@@ -128,10 +131,18 @@ class SystemUiSettingsTest extends TestCase
         SystemUiSettings::clearCache();
 
         $this->assertSame([
-            'primary' => '#111827',
+            'primary' => '#FFFFFF',
             'secondary_1' => '#FE6328',
             'secondary_2' => '#A3E635',
         ], SystemUiSettings::colors());
+
+        $this->actingAsRole('admin');
+        $this->get(route('orders.index'))
+            ->assertOk()
+            ->assertSee('--tm-sidebar: #FFFFFF;', false)
+            ->assertSee('--tm-hero: #FFFFFF;', false)
+            ->assertSee('--tm-sidebar-foreground: #111827;', false)
+            ->assertSeeHtml('class="studio-content"');
     }
 
     public function test_reset_to_defaults_works(): void

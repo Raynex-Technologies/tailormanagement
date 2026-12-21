@@ -203,8 +203,7 @@
     <button class="print-button no-print" onclick="window.print()">Print</button>
 
     <div class="header">
-        <div class="company-name">{{ config('app.name', 'Tailoring Business') }}</div>
-        <div class="company-tagline">Quality Tailoring Services</div>
+        <div class="company-name">{{ \App\Models\BusinessSetting::instance()->business_name ?: config('app.name', 'Tailoring Business') }}</div>
         <div class="document-title">Delivery Note</div>
         <div class="document-number">{{ $deliveryNote->delivery_note_no }}</div>
     </div>
@@ -223,6 +222,9 @@
         <div class="info-block">
             <h3>Delivery Information</h3>
             <p><span class="label">Order No:</span> <span class="value">{{ $deliveryNote->order?->order_no ?? 'N/A' }}</span></p>
+            @if ($deliveryNote->branch)
+                <p><span class="label">{{ __('Branch') }}:</span> <span class="value">{{ $deliveryNote->branch->name }}</span></p>
+            @endif
             <p><span class="label">Delivery Date:</span> <span class="value">{{ $deliveryNote->delivered_at->format('M d, Y') }}</span></p>
             <p><span class="label">Delivery Time:</span> <span class="value">{{ $deliveryNote->delivered_at->format('H:i') }}</span></p>
             <p><span class="label">Delivered By:</span> <span class="value">{{ $deliveryNote->deliveredBy?->name ?? 'N/A' }}</span></p>

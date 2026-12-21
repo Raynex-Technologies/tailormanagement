@@ -1,18 +1,32 @@
 <div class="flex shrink-0 items-center" data-payment-recorder>
     @if ($canRecordPayments && $balanceAmount > 0 && $paymentMethods->isNotEmpty())
-        <button
-            type="button"
-            wire:click="openPaymentModal"
-            wire:loading.attr="disabled"
-            wire:target="openPaymentModal"
-            class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-transparent text-zinc-700 transition-colors hover:text-[var(--tm-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tm-accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-100 dark:hover:text-[var(--tm-accent)] dark:ring-offset-zinc-800"
-            aria-label="{{ __('Record Payment') }}"
-            title="{{ __('Record Payment') }}"
-            data-record-payment-trigger
-        >
-            <flux:icon.plus class="size-6" />
-            <span class="sr-only">{{ __('Record Payment') }}</span>
-        </button>
+        @if ($showTriggerLabel)
+            <flux:button
+                variant="primary"
+                icon="plus"
+                size="sm"
+                wire:click="openPaymentModal"
+                wire:loading.attr="disabled"
+                wire:target="openPaymentModal"
+                data-record-payment-trigger
+            >
+                {{ __('Record Payment') }}
+            </flux:button>
+        @else
+            <button
+                type="button"
+                wire:click="openPaymentModal"
+                wire:loading.attr="disabled"
+                wire:target="openPaymentModal"
+                class="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-transparent text-zinc-700 transition-colors hover:text-[var(--tm-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tm-accent)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-100 dark:hover:text-[var(--tm-accent)] dark:ring-offset-zinc-800"
+                aria-label="{{ __('Record Payment') }}"
+                title="{{ __('Record Payment') }}"
+                data-record-payment-trigger
+            >
+                <flux:icon.plus class="size-6" />
+                <span class="sr-only">{{ __('Record Payment') }}</span>
+            </button>
+        @endif
     @endif
 
     {{-- Record Payment Modal --}}
@@ -26,6 +40,9 @@
             </div>
 
             <form wire:submit="recordPayment" class="space-y-4">
+                @error('payment')
+                    <flux:callout variant="danger" icon="exclamation-circle" role="alert">{{ $message }}</flux:callout>
+                @enderror
                 {{-- Amount --}}
                 <div>
                     <flux:label for="amount">{{ __('Amount') }} *</flux:label>
@@ -101,7 +118,7 @@
                     <flux:button type="button" variant="ghost" wire:click="$set('showPaymentModal', false)">
                         {{ __('Cancel') }}
                     </flux:button>
-                    <flux:button type="submit" variant="primary">
+                    <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="recordPayment">
                         <x-icon name="check" class="mr-1 size-4" />
                         {{ __('Record Payment') }}
                     </flux:button>

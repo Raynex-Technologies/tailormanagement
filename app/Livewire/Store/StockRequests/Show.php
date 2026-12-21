@@ -32,7 +32,7 @@ class Show extends Component
     {
         $this->authorize('view', $stockRequest);
         $this->stockRequest = $stockRequest->load([
-            'order.customer',
+            'order.customer', 'branch',
             'items.inventoryItem.stock', 'items.stockUnit.stock',
             'requester',
             'handler',
@@ -48,6 +48,7 @@ class Show extends Component
     {
         $this->authorize('review', $this->stockRequest);
 
+        $this->resetValidation();
         $this->reviewDecision = 'approve';
         $this->reviewNote = '';
         $this->approvedItems = $this->stockRequest->items
@@ -74,7 +75,7 @@ class Show extends Component
             );
 
             $this->stockRequest = $this->stockRequest->fresh([
-                'order.customer',
+                'order.customer', 'branch',
                 'items.inventoryItem.stock', 'items.stockUnit.stock',
                 'requester',
                 'handler',
@@ -98,11 +99,12 @@ class Show extends Component
     {
         $this->authorize('fulfill', $this->stockRequest);
 
+        $this->resetValidation();
         $this->fulfillNote = '';
         $this->issueItems = $this->stockRequest->items
             ->map(fn ($item) => [
                 'id' => $item->id,
-                'qty_to_issue' => $item->remaining_to_issue,
+                'qty_to_issue' => $item->selection_warning ? 0 : max(0, min($item->remaining_to_issue, $item->available_stock)),
             ])
             ->toArray();
 
@@ -113,6 +115,13 @@ class Show extends Component
     {
         $this->authorize('fulfill', $this->stockRequest);
 
+        $this->validate(['issueItems.*.qty_to_issue' => ['nullable', 'numeric', 'min:0', 'decimal:0,2']]);
+        if (! collect($this->issueItems)->contains(fn ($line) => ($line['qty_to_issue'] ?? 0) > 0)) {
+            $this->addError('fulfill', __('Enter a quantity to issue.'));
+
+            return;
+        }
+
         try {
             $service->fulfillRequest(
                 $this->stockRequest,
@@ -122,7 +131,7 @@ class Show extends Component
             );
 
             $this->stockRequest = $this->stockRequest->fresh([
-                'order.customer',
+                'order.customer', 'branch',
                 'items.inventoryItem.stock', 'items.stockUnit.stock',
                 'requester',
                 'handler',

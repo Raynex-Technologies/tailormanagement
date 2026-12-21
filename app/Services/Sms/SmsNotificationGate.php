@@ -16,6 +16,7 @@ class SmsNotificationGate
     public const TEMPLATE_INACTIVE = 'template_inactive';
 
     public const TEMPLATE_SMS_DISABLED = 'template_sms_disabled';
+    public const CHANNEL_SMS_DISABLED = 'channel_sms_disabled';
 
     public const WHATSAPP_GLOBAL_DISABLED = 'whatsapp_global_disabled';
 
@@ -33,7 +34,7 @@ class SmsNotificationGate
         return $this->reasonSmsDisabled($templateCode);
     }
 
-    public function reasonSmsDisabled(string $templateCode): ?string
+    public function reasonSmsDisabled(string $templateCode, ?int $branchId = null): ?string
     {
         if (! BeemConfig::instance()->sms_enabled) {
             return self::SMS_GLOBAL_DISABLED;
@@ -50,16 +51,24 @@ class SmsNotificationGate
             return self::TEMPLATE_INACTIVE;
         }
 
-        if (! (bool) ($settings['sms_enabled'] ?? false)) {
+        $routes = $branchId && $templateCode !== 'booking_verification'
+            ? WhatsappIntegration::query()->where('branch_id', $branchId)->first()?->notification_routes
+            : null;
+        $mode = $routes[$templateCode]['mode'] ?? null;
+        if ($mode === 'whatsapp') {
+            return self::CHANNEL_SMS_DISABLED;
+        }
+        if (! $mode && ! (bool) ($settings['sms_enabled'] ?? false)) {
             return self::TEMPLATE_SMS_DISABLED;
         }
 
         return null;
     }
 
-    public function reasonWhatsappDisabled(string $templateCode): ?string
+    public function reasonWhatsappDisabled(string $templateCode, ?int $branchId = null): ?string
     {
-        if (! WhatsappIntegration::forBranch(BranchContext::requireId())->enabled) {
+        $integration = WhatsappIntegration::forBranch($branchId ?? BranchContext::requireId());
+        if (! $integration->enabled) {
             return self::WHATSAPP_GLOBAL_DISABLED;
         }
 
@@ -74,7 +83,8 @@ class SmsNotificationGate
             return self::TEMPLATE_INACTIVE;
         }
 
-        if (! (bool) ($settings['whatsapp_enabled'] ?? false)) {
+        $route = $integration->notification_routes[$templateCode] ?? null;
+        if ($route ? $route['mode'] === 'sms' : ! (bool) ($settings['whatsapp_enabled'] ?? false)) {
             return self::TEMPLATE_WHATSAPP_DISABLED;
         }
 

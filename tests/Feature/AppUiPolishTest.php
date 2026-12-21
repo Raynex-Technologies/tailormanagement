@@ -56,44 +56,97 @@ class AppUiPolishTest extends TestCase
         $this->assertStringNotContainsString("addEventListener('input'", $moneyScript);
     }
 
-    public function test_orders_workspace_uses_the_shared_green_breadcrumb_and_active_navigation_markers(): void
+    public function test_orders_workspace_uses_the_shared_accent_and_active_navigation_markers(): void
     {
         $this->actingAsRole('admin');
 
-        $css = file_get_contents(resource_path('css/app.css'));
-        $sidebar = file_get_contents(resource_path('views/layouts/app/sidebar.blade.php'));
+        $studio = file_get_contents(resource_path('css/studio.css'));
 
-        $this->assertStringContainsString('--tm-accent: #A3E635', $css);
-        $this->assertStringContainsString('--tm-accent-hover: #84CC16', $css);
-        $this->assertStringContainsString('var(--tailorpro-navigation-accent-start)', $sidebar);
-        $this->assertStringContainsString('app-profile-accent', $sidebar);
-        $this->assertStringContainsString("desktopSidebarCollapsed ? 'is-collapsed w-20' : 'w-64'", $sidebar);
-        $this->assertStringContainsString('.desktop-sidebar.is-collapsed .desktop-sidebar-nav a', $sidebar);
-        $this->assertStringContainsString('32deg', $css);
-        $this->assertStringContainsString('148deg', $css);
-        $this->assertStringContainsString('rgba(255, 255, 255, 0.017)', $css);
-        $this->assertDoesNotMatchRegularExpression(
-            '/\.app-mobile-sidebar a\.bg-lime-400\s*\{[^}]*background:\s*var\(--tailorpro-secondary\)/s',
-            $sidebar,
-        );
+        $this->assertStringContainsString('var(--tm-accent)', $studio);
+        $this->assertStringContainsString('.sidebar-nav-groups a.studio-nav-current', $studio);
 
         $response = $this->get(route('orders.create'))
             ->assertOk()
-            ->assertSee('data-workspace-breadcrumb-accent="secondary"', false)
+            ->assertSeeHtml('data-workspace-page-header')
             ->assertSee('data-sidebar-active', false)
-            ->assertSee('data-messages-nav-trigger', false)
-            ->assertSee('data-messages-nav-menu="desktop"', false)
-            ->assertSee('data-messages-nav-menu="mobile"', false)
+            ->assertSee('aria-labelledby="workspace-group-messages"', false)
+            ->assertSee('aria-labelledby="workspace-group-orders"', false)
+            ->assertSee('<h2 id="workspace-group-orders"', false)
+            ->assertDontSee('aria-controls="workspace-group-orders"', false)
             ->assertSee('aria-current="page"', false)
-            ->assertSee('overflow: visible', false);
+            ->assertSee('aria-controls="workspace-navigation"', false)
+            ->assertSee('data-workspace-search', false)
+            ->assertSeeHtml('aria-label="Account menu"')
+            ->assertSee('role="switch"', false);
 
-        $this->assertGreaterThanOrEqual(2, substr_count($response->getContent(), 'data-sidebar-active'));
-        $this->assertSame(2, substr_count($response->getContent(), 'data-messages-nav-trigger'));
-        $this->assertSame(2, substr_count($response->getContent(), '>Messages</span>'));
+        $this->assertSame(1, substr_count($response->getContent(), 'data-sidebar-active'));
 
         $storefront = file_get_contents(resource_path('views/livewire/storefront/admin/product-manager.blade.php'));
         $this->assertStringContainsString('wire:model.blur="couponDiscountValue" type="number"', $storefront);
         $this->assertStringNotContainsString('data-money-input wire:model.blur="couponDiscountValue"', $storefront);
+    }
+
+    public function test_workspace_pages_render_the_shared_header_below_the_top_navigation(): void
+    {
+        $this->actingAsRole('admin');
+
+        $pages = [
+            'tasks.index' => 'My Tasks',
+            'orders.board' => 'Order Board',
+            'orders.index' => 'Orders Management',
+            'invoices.index' => 'Invoices',
+            'payments.index' => 'Payments',
+            'order-catalog.index' => 'Order Catalog',
+            'customers.index' => 'Customers',
+            'admin.online-bookings.index' => 'Online Bookings',
+            'admin.appointments.index' => 'Appointments',
+            'admin.availability.index' => 'Availability Settings',
+            'inventory.sales.index' => 'Sales',
+            'inventory.stock' => 'Stock Overview',
+            'inventory.items.index' => 'Inventory Items',
+            'inventory.suppliers.index' => 'Suppliers',
+            'inventory.categories.index' => 'Inventory Categories',
+            'inventory.units.index' => 'Inventory Units',
+            'inventory.transactions.index' => 'Inventory Transactions',
+            'installments.dashboard' => 'Installments Dashboard',
+            'installments.plans.index' => 'Installment Plans',
+            'installments.packages.index' => 'Installment Packages',
+            'installments.analytics' => 'Installment Analytics',
+            'store.stock-requests.index' => 'Stock Requests Inbox',
+            'procurement.receiving.index' => 'Goods Receiving',
+            'expenses.index' => 'Expenses',
+            'reports.index' => 'Reports Dashboard',
+            'users.index' => 'Users',
+            'administration.settings' => 'Business Settings',
+            'profile.edit' => 'Profile',
+        ];
+
+        foreach ($pages as $route => $title) {
+            Livewire::flushState();
+            $response = $this->get(route($route));
+            $this->assertSame(200, $response->status(), $route);
+            $response->assertSeeInOrder(['data-workspace-topbar', 'data-workspace-page-header', '<h1 class="studio-title">'.$title.'</h1>', 'data-workspace-header-subtitle'], false);
+        }
+
+        Livewire::flushState();
+        $this->get(route('dashboard'))->assertOk()->assertDontSeeHtml('data-workspace-page-header');
+    }
+
+    public function test_sidebar_branch_switcher_requires_multiple_active_branches_and_a_global_admin(): void
+    {
+        $this->actingAsRole('admin');
+        $this->otherBranch->update(['is_active' => false]);
+
+        $this->get(route('dashboard'))->assertOk()->assertDontSee('data-sidebar-branch-switcher', false);
+
+        $this->otherBranch->update(['is_active' => true]);
+        $this->get(route('dashboard'))->assertOk()->assertSee('data-sidebar-branch-switcher', false);
+
+        $this->actingAsRole('branch_manager');
+        $this->get(route('dashboard'))->assertOk()->assertDontSee('data-sidebar-branch-switcher', false);
+        Livewire::test(\App\Livewire\Admin\BranchSwitcher::class)
+            ->call('switchBranch', $this->otherBranch->id)
+            ->assertForbidden();
     }
 
     public function test_notification_dropdown_exposes_permission_states_and_preserves_read_actions(): void

@@ -1,5 +1,20 @@
 <div><flux:main class="space-y-6">
-    <div><flux:heading size="xl">{{ __('Twilio WhatsApp Template') }}</flux:heading><flux:text>{{ __('Save a text notification locally, validate it, then submit it through Twilio for WhatsApp approval.') }}</flux:text></div>
+    <x-studio.workspace-header :title="__('Twilio WhatsApp Template')" :subtitle="__('Save a text notification locally, validate it, then submit it through Twilio for WhatsApp approval.')">
+        <x-slot:meta>
+            <x-administration.branch-scope />
+        </x-slot:meta>
+    </x-studio.workspace-header>
+    <flux:text>{{ __('Use payment reminders for specific tailoring orders or invoices. Lending and debt collection are prohibited on WhatsApp.') }}</flux:text>
+    @if ($canSubmit && ! $template->twilio_content_sid)
+        @can('sms-templates.update')
+            <flux:card class="space-y-3">
+                <flux:heading>{{ __('Link existing approved content') }}</flux:heading>
+                <flux:text>{{ __('Link an approved Twilio text template that matches this validated draft.') }}</flux:text>
+                <flux:input wire:model="recovery_content_sid" :label="__('Content SID')" placeholder="HX..." />
+                <flux:button wire:click="importApprovedContent">{{ __('Verify and link') }}</flux:button>
+            </flux:card>
+        @endcan
+    @endif
     @if(session('success'))<flux:callout variant="success">{{ session('success') }}</flux:callout>@endif
     @if(session('error'))<flux:callout variant="danger">{{ session('error') }}</flux:callout>@endif
     @if($errors->any())
@@ -22,6 +37,12 @@
             </flux:card>
             <flux:card class="space-y-4">
                 <flux:textarea wire:model.live="body" rows="7" label="{{ __('Message body') }}"/>
+                <flux:select wire:model.live="customerAction" :label="__('Customer action')">
+                    <option value="">{{ __('Message only') }}</option>
+                    @foreach ($customerActions as $action => $label)
+                        <option value="{{ $action }}">{{ __($label) }}</option>
+                    @endforeach
+                </flux:select>
                 <flux:text>{{ __('Click a variable below Message preview to add it to the message. Examples are filled automatically from the SMS variable catalogue; you can edit them below. Actual notification values are used when sending.') }}</flux:text>
                 @foreach($examples as $n => $value)
                     <div class="grid gap-3 sm:grid-cols-2" wire:key="variable-{{ $n }}">
@@ -41,14 +62,18 @@
             @can('sms-templates.update')<div class="flex flex-wrap gap-2">
                 <flux:button variant="primary" wire:click="validateTemplate" wire:loading.attr="disabled">{{ __('Save and validate') }}</flux:button>
                 @if($canSubmit)
-                    <span wire:dirty.remove wire:target="name,category,language,body,examples,variable_mappings,header_format,header_text,footer,buttons">
+                    <span wire:dirty.remove wire:target="name,category,language,body,examples,variable_mappings,header_format,header_text,footer,buttons,customerAction">
                         <flux:button variant="primary" wire:click="submit" wire:loading.attr="disabled" wire:confirm="{{ __('Submit the saved, validated template through Twilio for WhatsApp approval?') }}">{{ __('Submit to Twilio') }}</flux:button>
                     </span>
                 @endif
             </div>@endcan
         </div>
         <div class="space-y-4">
-            <flux:card><flux:heading>{{ __('Message preview') }}</flux:heading><div class="mt-3 whitespace-pre-wrap break-words rounded-xl bg-zinc-100 p-4 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100">{{ $preview }}</div></flux:card>
+            <flux:card><flux:heading>{{ __('Message preview') }}</flux:heading><div class="mt-3 whitespace-pre-wrap break-words rounded-xl bg-zinc-100 p-4 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100">{{ $preview }}</div>
+                @if (isset($customerActions[$customerAction]))
+                    <flux:button class="mt-3" :href="route('message-actions.example')" target="_blank" rel="noopener noreferrer">{{ \App\Models\CustomerMessageAction::buttonLabel($customerAction, $language) }}</flux:button>
+                @endif
+            </flux:card>
             <flux:card class="space-y-3">
                 <flux:heading>{{ __('SMS template variables') }}</flux:heading>
                 <flux:text>{{ __('Click a variable to append its placeholder to the message. Choose variables available for the notification using this template.') }}</flux:text>

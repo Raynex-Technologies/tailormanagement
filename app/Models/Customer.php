@@ -53,6 +53,20 @@ class Customer extends Model
                 $customer->whatsapp_phone_country_code = $parts['country_code'] ?? null;
                 $customer->whatsapp_phone_national_number = $parts['national_number'] ?? null;
             }
+            if ($customer->exists && $customer->isDirty('whatsapp_phone')
+                && \App\Support\Phone::toE164Tz($customer->getOriginal('whatsapp_phone')) !== \App\Support\Phone::toE164Tz($customer->whatsapp_phone)) {
+                $customer->whatsapp_opted_in_at = null;
+                $customer->whatsapp_marketing_opted_in_at = null;
+            }
+        });
+        static::created(function (Customer $customer): void {
+            $customer->personalWearer()->create(['is_personal' => true]);
+        });
+        static::updated(function (Customer $customer): void {
+            if ($customer->wasChanged('whatsapp_phone') || ($customer->wasChanged('whatsapp_opted_in_at') && ! $customer->whatsapp_opted_in_at)) {
+                CustomerMessageAction::query()->where('customer_id', $customer->id)
+                    ->whereNull('revoked_at')->where('expires_at', '>', now())->update(['revoked_at' => now()]);
+            }
         });
     }
 
@@ -102,10 +116,20 @@ class Customer extends Model
         return $this->hasMany(MeasurementProfile::class);
     }
 
+    public function wearers(): HasMany
+    {
+        return $this->hasMany(CustomerWearer::class);
+    }
+
+    public function personalWearer(): HasOne
+    {
+        return $this->hasOne(CustomerWearer::class)->where('is_personal', true);
+    }
+
     public function currentMeasurementProfile(): HasOne
     {
         return $this->hasOne(MeasurementProfile::class)
-            ->where('profile_name', 'Default')
+            ->personal()
             ->where('is_current', true);
     }
 }

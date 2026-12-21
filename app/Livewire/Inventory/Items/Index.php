@@ -466,10 +466,11 @@ class Index extends Component
     public function render()
     {
         $items = InventoryItem::query()
-            ->with(['category', 'stock', 'physicalStocks', 'variants.stockUnit', 'inventoryUnit', 'simpleStockUnit.primaryBarcode'])->withCount('variants')
+            ->with(['category', 'branch', 'stock', 'physicalStocks', 'variants.stockUnit', 'inventoryUnit', 'simpleStockUnit.primaryBarcode'])->withCount('variants')
             ->when($this->search, fn ($q) => $q->where(function ($q) {
                 $q->where('name', 'like', "%{$this->search}%")
-                    ->orWhere('sku', 'like', "%{$this->search}%");
+                    ->orWhere('sku', 'like', "%{$this->search}%")
+                    ->orWhereHas('stockUnits', fn ($units) => $units->where('sku', 'like', "%{$this->search}%"));
             }))
             ->when($this->categoryFilter, fn ($q) => $q->where('inventory_category_id', $this->categoryFilter))
             ->when($this->statusFilter === 'active', fn ($q) => $q->where('is_active', true))

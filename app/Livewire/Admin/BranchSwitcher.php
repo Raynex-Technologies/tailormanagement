@@ -33,6 +33,8 @@ class BranchSwitcher extends Component
      */
     public function switchBranch(mixed $value): void
     {
+        abort_unless(auth()->user()?->isGlobalAdmin(), 403);
+
         $branchId = $this->normalizeBranchId($value) ?? $this->defaultBranchId();
 
         if ($branchId === null) {
@@ -107,7 +109,7 @@ class BranchSwitcher extends Component
     {
         return Branch::where('is_active', true)
             ->orderBy('name')
-            ->get(['id', 'name', 'code']);
+            ->get(['id', 'name']);
     }
 
     public function render()

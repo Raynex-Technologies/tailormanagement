@@ -50,9 +50,9 @@ class CapitalAuditReport
         // Transaction stats for the date range
         $transactionStats = $this->baseTransactionQuery()
             ->selectRaw('
-                COALESCE(SUM(CASE WHEN capital_transactions.type = "debit" THEN capital_transactions.amount ELSE 0 END), 0) as total_debits,
+                COALESCE(SUM(CASE WHEN capital_transactions.type = ? THEN capital_transactions.amount ELSE 0 END), 0) as total_debits,
                 COUNT(*) as transaction_count
-            ')->first();
+            ', ['debit'])->first();
 
         $totalAllocated = (float) ($stats->total_allocated ?? 0);
         $totalSpent = (float) ($stats->total_spent ?? 0);
@@ -122,11 +122,11 @@ class CapitalAuditReport
                 $row->allocation_no,
                 $row->accountant_name ?? '',
                 Carbon::parse($row->starts_on)->format('Y-m-d'),
-                Carbon::parse($row->ends_on)->format('Y-m-d'),
-                number_format($row->initial_amount, 2),
-                number_format($row->spent_amount, 2),
-                number_format($remaining, 2),
-                ucfirst($row->status),
+                $row->ends_on?->toDateString() ?? '',
+                $row->initial_amount,
+                $row->spent_amount,
+                number_format($remaining, 2, '.', ''),
+                $row->status->label(),
             ];
         }
 
@@ -161,10 +161,10 @@ class CapitalAuditReport
             $data[] = [
                 Carbon::parse($row->created_at)->format('Y-m-d H:i'),
                 $row->allocation_no,
-                ucfirst($row->type),
-                number_format($row->amount, 2),
+                ucfirst($row->type->value),
+                $row->amount,
                 $refType,
-                $row->description ?? '',
+                $row->note ?? '',
                 $row->created_by_name ?? '',
             ];
         }
@@ -203,6 +203,12 @@ class CapitalAuditReport
     protected function baseTransactionQuery()
     {
         $query = CapitalTransaction::query();
+
+        if ($this->status || $this->accountantId) {
+            $query->whereHas('capitalAllocation', fn ($allocation) => $allocation
+                ->when($this->status, fn ($allocation) => $allocation->where('status', $this->status))
+                ->when($this->accountantId, fn ($allocation) => $allocation->where('accountant_id', $this->accountantId)));
+        }
 
         // Date range filter (on transaction created_at)
         if ($this->dateFrom) {

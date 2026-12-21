@@ -14,6 +14,9 @@ class OrderMeasurement extends Model
 
     protected $fillable = [
         'order_line_id',
+        'customer_wearer_id',
+        'wearer_name_snapshot',
+        'wearer_reassigned_at',
         'active_order_line_id',
         'measurements',
         'source_measurement_profile_id',

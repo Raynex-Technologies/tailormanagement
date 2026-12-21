@@ -1,10 +1,13 @@
 <flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item href="{{ route('procurement.requests.index') }}" wire:navigate>{{ __('Purchase Requests') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ $isEdit ? __('Edit') : __('New') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="$isEdit ? __('Edit Purchase Request') : __('New Purchase Request')" :subtitle="__('Search and select products from your branch inventory to create a purchase request.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item href="{{ route('procurement.requests.index') }}" wire:navigate>{{ __('Purchase Requests') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $isEdit ? __('Edit') : __('New') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+    </x-studio.workspace-header>
 
     {{-- Flash Messages --}}
     @if (session('error'))
@@ -49,13 +52,6 @@
         @endif
 
         <flux:card class="mb-6 overflow-visible border border-zinc-200/80 shadow-sm shadow-zinc-950/5 dark:border-zinc-700/80 dark:shadow-black/20">
-            <flux:heading size="xl" class="mb-2">
-                {{ $isEdit ? __('Edit Purchase Request') : __('New Purchase Request') }}
-            </flux:heading>
-            <flux:text class="mb-6 text-zinc-500">
-                {{ __('Search and select products from your branch inventory to create a purchase request.') }}
-            </flux:text>
-
             {{-- Product Search Bar --}}
             <div class="relative z-20 mb-6">
                 <flux:label class="mb-2">{{ __('Search Products') }}</flux:label>

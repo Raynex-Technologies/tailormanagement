@@ -273,7 +273,7 @@ class OrderCreateMeasurementsUx2Test extends TestCase
             ->call('applyMeasurementModal')
             ->call('save')
             ->assertSet('showCustomerMeasurementSavebackModal', true)
-            ->assertSee('Update Customer Measurements')
+            ->assertSee('Save Selected Measurements')
             ->call('saveOrderWithCustomerMeasurements')
             ->assertHasNoErrors();
 
@@ -375,9 +375,9 @@ class OrderCreateMeasurementsUx2Test extends TestCase
             ->assertOk()
             ->assertDontSee('data-orders-quick-add', escape: false);
 
-        $sidebar = file_get_contents(resource_path('views/layouts/app/sidebar.blade.php'));
+        $sidebar = file_get_contents(resource_path('views/layouts/app/workspace-navigation.blade.php'));
         $this->assertSame(1, substr_count($sidebar, 'data-orders-quick-add'));
-        $this->assertStringContainsString('.desktop-sidebar.is-collapsed .nav-group > h3', $sidebar);
+        $this->assertStringContainsString('x-slot:action', $sidebar);
     }
 
     /** @param array<string, mixed> $overrides */

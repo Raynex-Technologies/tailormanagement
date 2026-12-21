@@ -9,16 +9,20 @@ class StorefrontLoginResponse implements LoginResponseContract
 {
     public function toResponse($request)
     {
-        $user = $request->user();
-
-        $target = config('fortify.home');
-
-        if ($user && $user->hasRole('customer')) {
-            $target = route('storefront.account.dashboard');
+        if ($request->wantsJson()) {
+            return new JsonResponse(['two_factor' => false]);
         }
 
-        return $request->wantsJson()
-            ? new JsonResponse(['two_factor' => false])
-            : redirect()->intended($target);
+        if (! $request->user()?->hasRole('customer')) {
+            return redirect()->intended(config('fortify.home'));
+        }
+
+        if (! module_enabled('storefront')) {
+            $request->session()->forget('url.intended');
+
+            return redirect()->route(module_enabled('bookings') ? 'booking.public' : 'profile.edit');
+        }
+
+        return redirect()->intended(route('storefront.account.dashboard'));
     }
 }

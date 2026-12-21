@@ -1,5 +1,5 @@
 <div class="flex min-w-0 flex-col gap-6">
-    <x-orders.workspace-header class="!mb-0" :title="$garmentType->name" :subtitle="__('Manage this garment type’s measurements, customization choices and commercial offerings.')">
+    <x-studio.workspace-header data-orders-workspace-header class="!mb-0" :title="$garmentType->name" :subtitle="__('Manage this garment type’s measurements, customization choices and commercial offerings.')">
         <x-slot:breadcrumbs>
             <flux:breadcrumbs>
                 <flux:breadcrumbs.item :href="route('order-catalog.index')" wire:navigate>{{ __('Order Catalog') }}</flux:breadcrumbs.item>
@@ -10,10 +10,10 @@
         @can('garment-options.manage')
             <x-slot:actions>
                 <flux:button variant="primary" icon="pencil-square" wire:click="edit({{ $garmentType->id }})">{{ __('Edit Garment Type') }}</flux:button>
-                <flux:button variant="outline" wire:click="toggleActive({{ $garmentType->id }})">{{ $garmentType->is_active ? __('Archive') : __('Reactivate') }}</flux:button>
+                <flux:button variant="outline" class="studio-hero-secondary" wire:click="toggleActive({{ $garmentType->id }})">{{ $garmentType->is_active ? __('Archive') : __('Reactivate') }}</flux:button>
             </x-slot:actions>
         @endcan
-    </x-orders.workspace-header>
+    </x-studio.workspace-header>
 
     <x-orders.catalog-navigation active="garment-types" />
     @if (session('success'))<flux:callout variant="success" icon="check-circle">{{ session('success') }}</flux:callout>@endif
@@ -44,6 +44,38 @@
             </div>
             @if ($garmentType->image_url)<img src="{{ $garmentType->image_url }}" alt="{{ $garmentType->image_alt ?: $garmentType->name }}" class="max-h-56 w-full rounded-2xl object-cover">@endif
         </section>
+        @if ($garmentType->is_active)
+            <x-orders.catalog-preview>
+                <div class="grid gap-4 md:grid-cols-2">
+                    <div class="min-w-0">
+                        <h3 class="font-semibold">{{ __('Measurement fields') }}</h3>
+                        <ul class="mt-2 space-y-1">
+                            @forelse ($measurements->where('is_active', true) as $field)
+                                <li class="wrap-anywhere">{{ $field->name }} ({{ $field->default_unit }}) · {{ $field->pivot->is_required ? __('Required') : __('Optional') }}</li>
+                            @empty
+                                <li>{{ __('No active measurement fields') }}</li>
+                            @endforelse
+                        </ul>
+                    </div>
+                    <div class="min-w-0">
+                        <h3 class="font-semibold">{{ __('Customization choices') }}</h3>
+                        <ul class="mt-2 space-y-2">
+                            @forelse ($groups->where('is_active', true) as $group)
+                                @php($choices = $group->options->where('is_active', true))
+                                <li class="wrap-anywhere">
+                                    <span class="font-medium">{{ $group->name }}</span> · {{ $group->is_required ? __('Required') : __('Optional') }}
+                                    <p class="{{ $group->is_required && $choices->isEmpty() ? 'text-amber-800 dark:text-amber-200' : '' }}">
+                                        {{ $choices->isNotEmpty() ? $choices->pluck('label')->implode(', ') : __('No active choices') }}
+                                    </p>
+                                </li>
+                            @empty
+                                <li>{{ __('No active customization groups') }}</li>
+                            @endforelse
+                        </ul>
+                    </div>
+                </div>
+            </x-orders.catalog-preview>
+        @endif
         <div class="grid gap-4 sm:grid-cols-3">
             @foreach ([['measurements', 'Measurements', $garmentType->measurement_fields_count], ['customization', 'Customization Groups', $garmentType->option_groups_count], ['items', 'Catalogue Items', $garmentType->catalog_items_count]] as [$key, $label, $count])
                 @if ($count !== null)

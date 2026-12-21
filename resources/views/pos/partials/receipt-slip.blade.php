@@ -5,11 +5,11 @@
 @endphp
 
 <div class="pos-receipt-slip">
-    <div class="pos-receipt-edge pos-receipt-edge-top" aria-hidden="true"></div>
+    <div class="pos-receipt-edge pos-receipt-edge-top print:hidden" aria-hidden="true"></div>
 
     <div class="pos-receipt-body">
         <div class="text-center">
-            <div class="text-xl font-semibold uppercase tracking-wide text-zinc-950">{{ __('Cash Receipt') }}</div>
+            <div class="text-xl font-semibold uppercase tracking-wide text-zinc-950">{{ __('Sales Receipt') }}</div>
             <div class="mx-auto mt-1 w-12 border-t border-dashed border-zinc-500"></div>
             <div class="mt-3 text-lg font-semibold text-zinc-950">{{ $businessName }}</div>
             @if ($address)
@@ -40,7 +40,7 @@
             </div>
         </div>
 
-        <div class="my-4 border-t-2 border-dashed border-zinc-800"></div>
+        <div class="my-4 border-t-2 border-dashed border-zinc-800 print:my-2"></div>
 
         <table class="w-full text-sm text-zinc-950">
             <thead>
@@ -61,13 +61,13 @@
                             @endif
                         </td>
                         <td class="py-1.5 text-center align-top">{{ rtrim(rtrim(number_format((float) $item->quantity, 2), '0'), '.') }}</td>
-                        <td class="py-1.5 text-right align-top font-mono">{{ money_tzs($item->line_total) }}</td>
+                        <td class="whitespace-nowrap py-1.5 text-right align-top font-mono">{{ money_tzs($item->line_total) }}</td>
                     </tr>
                 @endforeach
             </tbody>
         </table>
 
-        <div class="my-4 border-t-2 border-dashed border-zinc-800"></div>
+        <div class="my-4 border-t-2 border-dashed border-zinc-800 print:my-2"></div>
 
         <div class="space-y-1 text-sm text-zinc-950">
             <div class="flex justify-between">
@@ -90,7 +90,7 @@
             </div>
         </div>
 
-        <div class="my-4 border-t-2 border-dashed border-zinc-800"></div>
+        <div class="my-4 border-t-2 border-dashed border-zinc-800 print:my-2"></div>
 
         <div class="space-y-1 text-sm text-zinc-950">
             <div class="flex justify-between">
@@ -106,11 +106,11 @@
             </div>
         </div>
 
-        <div class="my-5 border-t border-zinc-400"></div>
+        <div class="my-5 border-t border-zinc-400 print:my-2"></div>
 
-        <div class="text-center">
+        <div class="text-center print:break-inside-avoid">
             @if ($receiptQrCodeSvg)
-                <div class="mx-auto flex size-32 items-center justify-center overflow-hidden text-zinc-950">
+                <div class="mx-auto flex size-32 items-center justify-center overflow-hidden text-zinc-950 print:size-24">
                     {!! $receiptQrCodeSvg !!}
                 </div>
             @endif
@@ -121,5 +121,5 @@
         </div>
     </div>
 
-    <div class="pos-receipt-edge pos-receipt-edge-bottom" aria-hidden="true"></div>
+    <div class="pos-receipt-edge pos-receipt-edge-bottom print:hidden" aria-hidden="true"></div>
 </div>

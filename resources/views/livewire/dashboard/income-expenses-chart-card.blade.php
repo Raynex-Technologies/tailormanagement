@@ -1,4 +1,4 @@
-<div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50 overflow-hidden">
+<div class="studio-panel overflow-hidden">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
             <h2 class="text-lg font-semibold text-zinc-900 dark:text-white">{{ __('Income vs Expenses') }}</h2>
@@ -6,7 +6,7 @@
         </div>
 
         <div class="w-full sm:w-44">
-            <flux:select wire:model.live="range" size="sm">
+            <flux:select wire:model.live="range" size="sm" aria-label="{{ __('Income and expenses period') }}">
                 @foreach ($this->rangeOptions as $key => $label)
                     <flux:select.option value="{{ $key }}">{{ $label }}</flux:select.option>
                 @endforeach
@@ -33,7 +33,7 @@
 
     @if ($this->chartData['requires_branch_selection'])
         <div class="mt-4 rounded-xl border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-900/20 p-4 flex items-center gap-3">
-            <i class="fa-duotone fa-triangle-exclamation text-amber-500 shrink-0"></i>
+            <x-studio.icon name="attention" class="text-amber-500 shrink-0" />
             <p class="text-sm font-medium text-amber-700 dark:text-amber-300">{{ __('Select a branch to view income and expense trends.') }}</p>
         </div>
     @else
@@ -195,7 +195,7 @@
                             zoom: { enabled: false },
                             redrawOnParentResize: true,
                             redrawOnWindowResize: true,
-                            fontFamily: 'DM Sans, sans-serif',
+                            fontFamily: getComputedStyle(this.$refs.canvas).fontFamily,
                             background: 'transparent',
                             parentHeightOffset: 0
                         },

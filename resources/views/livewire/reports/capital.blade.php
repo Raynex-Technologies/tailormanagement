@@ -1,43 +1,24 @@
-<flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" wire:navigate icon="home" />
-        <flux:breadcrumbs.item href="{{ route('reports.index') }}" wire:navigate>{{ __('Reports') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Capital Audit Report') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
-
-    {{-- Header --}}
-    <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-6 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div class="flex items-start gap-4">
-                <div class="flex items-center justify-center size-12 rounded-xl bg-purple-100 dark:bg-purple-900/30">
-                    <i class="fa-duotone fa-building-columns size-6 text-purple-600 dark:text-purple-400"></i>
-                </div>
-                <div>
-                    <h1 class="text-xl font-bold text-zinc-900 dark:text-white">{{ __('Capital Audit Report') }}</h1>
-                    <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Capital allocations, spending, and transactions.') }}</p>
-                </div>
-            </div>
-            @can('reports.export')
-                <div class="flex gap-2">
-                    <flux:button wire:click="exportAllocations" variant="ghost" size="sm">
-                        <i class="fa-duotone fa-download mr-1.5 size-4"></i>
-                        {{ __('Export Allocations') }}
-                    </flux:button>
-                    <flux:button wire:click="exportTransactions" variant="primary" size="sm">
-                        <i class="fa-duotone fa-download mr-1.5 size-4"></i>
-                        {{ __('Export Transactions') }}
-                    </flux:button>
-                </div>
-            @endcan
+<flux:main class="studio-workspace min-w-0 space-y-4">
+    <x-reports.workspace-header :title="__('Capital Audit Report')" :subtitle="__('Review capital allocations, spending, and remaining balances.')">
+    @can('reports.export')
+        <div class="flex flex-wrap gap-2">
+            <flux:button wire:click="exportAllocations" variant="ghost" size="sm">
+                <i class="fa-duotone fa-download mr-1.5 size-4" aria-hidden="true"></i>
+                {{ __('Export Allocations') }}
+            </flux:button>
+            <flux:button wire:click="exportTransactions" variant="primary" size="sm">
+                <i class="fa-duotone fa-download mr-1.5 size-4" aria-hidden="true"></i>
+                {{ __('Export Transactions') }}
+            </flux:button>
         </div>
-    </div>
+    @endcan
+    </x-reports.workspace-header>
 
     {{-- Filters --}}
     <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <flux:input wire:model.blur="dateFrom" type="date" label="{{ __('Transaction From') }}" />
-            <flux:input wire:model.blur="dateTo" type="date" label="{{ __('Transaction To') }}" />
+        <div class="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-report-filters>
+            <flux:input wire:model.live="dateFrom" type="date" class="min-w-0 w-full" label="{{ __('Transaction From') }}" />
+            <flux:input wire:model.live="dateTo" type="date" class="min-w-0 w-full" label="{{ __('Transaction To') }}" />
             <flux:select wire:model.blur="accountantId" label="{{ __('Accountant') }}">
                 <option value="">{{ __('All Accountants') }}</option>
                 @foreach($this->accountants as $acc)
@@ -51,13 +32,15 @@
                 @endforeach
             </flux:select>
             <div class="flex items-end">
-                <flux:button wire:click="resetFilters" variant="ghost" size="sm">
+                <flux:button wire:click="resetFilters" variant="outline" class="min-h-11 w-full sm:w-auto">
                     <i class="fa-duotone fa-xmark mr-1 size-4"></i>
                     {{ __('Reset') }}
                 </flux:button>
             </div>
         </div>
     </div>
+
+    <p class="text-sm text-zinc-600 dark:text-zinc-400">{{ __('Transaction dates apply to the transaction list, period totals and transaction CSV. Allocation balances reflect their current values.') }}</p>
 
     {{-- Summary KPI Cards --}}
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -101,7 +84,18 @@
                 <i class="fa-duotone fa-arrow-right-arrow-left size-5 text-violet-500"></i>
             </div>
             <p class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ number_format($this->summary['transaction_count']) }}</p>
-            <p class="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Transactions in Period') }} ({{ \Carbon\Carbon::parse($dateFrom)->format('M d') }} - {{ \Carbon\Carbon::parse($dateTo)->format('M d, Y') }})</p>
+            <p class="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
+                {{ __('Transactions in Period') }}
+                @if ($dateFrom && $dateTo)
+                    ({{ \Carbon\Carbon::parse($dateFrom)->format('M d') }} – {{ \Carbon\Carbon::parse($dateTo)->format('M d, Y') }})
+                @elseif ($dateFrom)
+                    ({{ __('From :date', ['date' => $dateFrom]) }})
+                @elseif ($dateTo)
+                    ({{ __('Through :date', ['date' => $dateTo]) }})
+                @else
+                    ({{ __('All dates') }})
+                @endif
+            </p>
         </div>
 
         <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
@@ -114,12 +108,12 @@
     </div>
 
     {{-- View Tabs --}}
-    <div class="flex gap-2">
-        <flux:button wire:click="setView('allocations')" variant="{{ $view === 'allocations' ? 'primary' : 'ghost' }}" size="sm">
+    <div class="flex flex-wrap gap-2">
+        <flux:button wire:click="setView('allocations')" variant="{{ $view === 'allocations' ? 'primary' : 'ghost' }}" aria-pressed="{{ $view === 'allocations' ? 'true' : 'false' }}" size="sm">
             <i class="fa-duotone fa-layer-group mr-1.5 size-4"></i>
             {{ __('Allocations') }}
         </flux:button>
-        <flux:button wire:click="setView('transactions')" variant="{{ $view === 'transactions' ? 'primary' : 'ghost' }}" size="sm">
+        <flux:button wire:click="setView('transactions')" variant="{{ $view === 'transactions' ? 'primary' : 'ghost' }}" aria-pressed="{{ $view === 'transactions' ? 'true' : 'false' }}" size="sm">
             <i class="fa-duotone fa-list-timeline mr-1.5 size-4"></i>
             {{ __('Transactions') }}
         </flux:button>
@@ -137,7 +131,7 @@
                 </div>
             </div>
 
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto custom-scrollbar-light" role="region" tabindex="0" aria-label="{{ __('Capital allocation results') }}">
                 <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                     <thead>
                         <tr class="text-left text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -165,7 +159,7 @@
                                 <td class="px-4 py-3">{{ $row->accountant_name ?? '-' }}</td>
                                 <td class="px-4 py-3 whitespace-nowrap text-xs">
                                     {{ \Carbon\Carbon::parse($row->starts_on)->format('M d') }} -
-                                    {{ \Carbon\Carbon::parse($row->ends_on)->format('M d, Y') }}
+                                    {{ $row->ends_on?->format('M d, Y') ?? __('No end date') }}
                                 </td>
                                 <td class="px-4 py-3 text-right font-medium">{{ money_tzs($row->initial_amount) }}</td>
                                 <td class="px-4 py-3 text-right text-red-600 dark:text-red-400">{{ money_tzs($row->spent_amount) }}</td>
@@ -178,9 +172,11 @@
                                     @endif
                                 </td>
                                 <td class="px-4 py-3">
-                                    <a href="{{ route('capital.show', $row->id) }}" wire:navigate class="text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300 text-sm font-medium">
-                                        {{ __('View') }}
-                                    </a>
+                                    @can('capital.view')
+                                        <a href="{{ route('capital.show', $row->id) }}" wire:navigate class="studio-link text-sm font-medium">
+                                            {{ __('View allocation') }}
+                                        </a>
+                                    @endcan
                                 </td>
                             </tr>
                             {{-- Usage Progress Bar --}}
@@ -230,7 +226,7 @@
                 </div>
             </div>
 
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto custom-scrollbar-light" role="region" tabindex="0" aria-label="{{ __('Capital transaction results') }}">
                 <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                     <thead>
                         <tr class="text-left text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -257,9 +253,11 @@
                                     {{ \Carbon\Carbon::parse($row->created_at)->format('M d, Y H:i') }}
                                 </td>
                                 <td class="px-4 py-3">
-                                    <a href="{{ route('capital.show', $row->capital_allocation_id) }}" wire:navigate class="font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300">
+                                    @can('capital.view')
+                                        <a href="{{ route('capital.show', $row->capital_allocation_id) }}" wire:navigate class="font-medium studio-link">{{ $row->allocation_no }}</a>
+                                    @else
                                         {{ $row->allocation_no }}
-                                    </a>
+                                    @endcan
                                 </td>
                                 <td class="px-4 py-3">
                                     <flux:badge color="{{ $isDebit ? 'red' : 'emerald' }}" size="sm">
@@ -276,8 +274,8 @@
                                         <span class="text-zinc-400">-</span>
                                     @endif
                                 </td>
-                                <td class="px-4 py-3 max-w-xs truncate" title="{{ $row->description }}">
-                                    {{ $row->description ?? '-' }}
+                                <td class="px-4 py-3 max-w-xs truncate" title="{{ $row->note }}">
+                                    {{ $row->note ?? '-' }}
                                 </td>
                                 <td class="px-4 py-3">{{ $row->created_by_name ?? '-' }}</td>
                             </tr>

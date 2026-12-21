@@ -1,16 +1,19 @@
 <flux:main class="p-0">
-    <section class="mb-6 overflow-hidden rounded-2xl p-5 text-white shadow-lg sm:p-6" style="background: linear-gradient(135deg, var(--tm-hero) 0%, color-mix(in srgb, var(--tm-hero) 88%, #ffffff 12%) 100%);" data-theme-hero data-user-form-header>
-        <flux:breadcrumbs class="mb-5 text-white/70">
-            <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
-            <flux:breadcrumbs.item :href="route('users.index')" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Users') }}</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item class="!text-white">{{ $isEdit ? __('Edit') : __('New') }}</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-        <flux:heading size="xl" class="!text-white">{{ $isEdit ? __('Edit User') : __('New User') }}</flux:heading>
-        <p class="mt-1 text-sm text-white/70">
-            {{ $isEdit ? $name : __('Create a staff account and assign its system access.') }}
-        </p>
-        @if ($isEdit)<p class="mt-0.5 text-sm text-white/60">{{ $email }}</p>@endif
-    </section>
+    <x-studio.workspace-header :title="$isEdit ? __('Edit User') : __('New User')" :subtitle="__('Set staff account details, branch access, and role.')" data-user-form-header>
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item :href="route('users.index')" wire:navigate>{{ __('Users') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $isEdit ? __('Edit') : __('New') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+
+        <x-slot:meta>
+            @if ($isEdit)
+                <span>{{ $email }}</span>
+            @endif
+        </x-slot:meta>
+    </x-studio.workspace-header>
 
     @if (session('error'))<flux:callout class="mb-4" variant="danger" icon="exclamation-circle">{{ session('error') }}</flux:callout>@endif
 

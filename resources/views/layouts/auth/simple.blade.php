@@ -3,85 +3,12 @@
     <head>
         @include('partials.head')
         <style>
-            .auth-body {
-                background-color: #FBF6F1;
-                font-family: 'DM Sans', sans-serif;
-            }
-            .auth-input {
-                border: 1.5px solid #E5DDD5;
-                border-radius: 9999px;
-                padding: 0.75rem 1rem 0.75rem 2.75rem;
-                font-size: 0.95rem;
-                color: #3D3D3D;
-                background: white;
-                width: 100%;
-                outline: none;
-                transition: border-color 0.2s;
-            }
-            .auth-input::placeholder {
-                color: #B5ADA5;
-            }
-            .auth-input:focus {
-                border-color: #D4A574;
-            }
-            .auth-input-wrapper {
-                position: relative;
-            }
-            .auth-input-icon {
-                position: absolute;
-                left: 1rem;
-                top: 50%;
-                transform: translateY(-50%);
-                color: #B5ADA5;
-                font-size: 0.9rem;
-            }
-            .auth-input-toggle {
-                position: absolute;
-                right: 1rem;
-                top: 50%;
-                transform: translateY(-50%);
-                color: #B5ADA5;
-                cursor: pointer;
-                background: none;
-                border: none;
-                padding: 0;
-                font-size: 0.9rem;
-            }
-            .auth-input-toggle:hover {
-                color: #8B7B6B;
-            }
-            .auth-btn {
-                background-color: #D4A574;
-                color: white;
-                border: none;
-                border-radius: 9999px;
-                padding: 0.8rem;
-                font-size: 1rem;
-                font-weight: 600;
-                cursor: pointer;
-                width: 100%;
-                transition: background-color 0.2s;
-            }
-            .auth-btn:hover {
-                background-color: #C49464;
-            }
-            .auth-label {
-                position: absolute;
-                top: -0.55rem;
-                left: 1.5rem;
-                background: white;
-                padding: 0 0.5rem;
-                font-size: 0.75rem;
-                color: #8B7B6B;
-                font-weight: 500;
-                z-index: 1;
-            }
             .auth-illustration-bg {
                 background: radial-gradient(ellipse at center bottom, #EDDCC8 0%, transparent 70%);
             }
         </style>
     </head>
-    <body class="auth-body min-h-screen antialiased">
+    <body class="min-h-screen bg-zinc-50 font-sans text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100">
         <div class="flex min-h-screen">
             {{-- Left Side — Form --}}
             <div class="flex flex-1 flex-col items-center justify-center px-6 py-10 md:px-12 lg:px-20">

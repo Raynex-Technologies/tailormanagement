@@ -1,17 +1,12 @@
 <flux:main wire:poll.15s class="space-y-6 p-0" x-data="{ filtersOpen: @js((bool) ($search || $statusFilter || $dateFrom || $dateTo || $includeResolvedFailures)) }">
-    <section class="overflow-hidden rounded-2xl p-5 shadow-lg sm:p-6" style="background: linear-gradient(135deg, var(--tm-hero) 0%, color-mix(in srgb, var(--tm-hero) 88%, var(--tm-hero-foreground) 12%) 100%);" data-theme-hero data-sms-workspace-header>
-        <flux:breadcrumbs class="mb-5">
-            <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-            <flux:breadcrumbs.item>{{ __('SMS Logs') }}</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-        <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('SMS Logs') }}</flux:heading>
-                <flux:text class="mt-1 block text-sm">{{ __('View all SMS messages sent from the system.') }}</flux:text>
-            </div>
+    <x-studio.workspace-header :title="__('SMS Logs')" :subtitle="__('Review recipients, delivery outcomes and retries.')" data-sms-workspace-header>
+        <x-slot:meta>
+            <x-administration.branch-scope />
+        </x-slot:meta>
+
+        <x-slot:actions>
             @can('sms.send')
                 @if ($hasLogsToClear)
-                <div class="flex flex-wrap items-center gap-2">
                     @if ($stats['failed'] > 0)
                         <flux:button type="button" variant="primary" icon="arrow-path" wire:click="openRetryModal">
                             {{ __('Retry Failed') }}
@@ -20,11 +15,10 @@
                     <flux:button type="button" variant="danger" icon="trash" wire:click="openClearLogsModal">
                         {{ __('Clear Logs') }}
                     </flux:button>
-                </div>
                 @endif
             @endcan
-        </div>
-    </section>
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle">{{ session('success') }}</flux:callout>
@@ -137,63 +131,67 @@
                 <flux:text class="text-zinc-500">{{ __('SMS logs will appear here when messages are sent.') }}</flux:text>
             </div>
         @else
-            <flux:table>
-                <flux:table.columns>
-                    <flux:table.column>{{ __('Date') }}</flux:table.column>
-                    <flux:table.column>{{ __('To') }}</flux:table.column>
-                    <flux:table.column>{{ __('Status') }}</flux:table.column>
-                    <flux:table.column>{{ __('Reference') }}</flux:table.column>
-                    <flux:table.column>{{ __('Message') }}</flux:table.column>
-                    <flux:table.column>{{ __('Message ID') }}</flux:table.column>
-                    <flux:table.column></flux:table.column>
-                </flux:table.columns>
+            <div class="overflow-x-auto [&_ui-table-scroll-area]:overflow-visible" role="region" tabindex="0" aria-label="{{ __('SMS delivery history') }}">
+                <flux:table>
+                    <flux:table.columns>
+                        <flux:table.column>{{ __('Date') }}</flux:table.column>
+                        <flux:table.column>{{ __('Recipient') }}</flux:table.column>
+                        <flux:table.column>{{ __('Branch') }}</flux:table.column>
+                        <flux:table.column>{{ __('Status') }}</flux:table.column>
+                        <flux:table.column>{{ __('Reference') }}</flux:table.column>
+                        <flux:table.column>{{ __('Message') }}</flux:table.column>
+                        <flux:table.column>{{ __('Message ID') }}</flux:table.column>
+                        <flux:table.column></flux:table.column>
+                    </flux:table.columns>
 
-                <flux:table.rows>
-                    @foreach ($logs as $log)
-                        <flux:table.row wire:key="sms-{{ $log->id }}">
-                            <flux:table.cell class="whitespace-nowrap">
-                                {{ $log->created_at->format('M d, Y H:i') }}
-                            </flux:table.cell>
-                            <flux:table.cell class="font-mono text-sm">
-                                {{ phone_display($log->to) ?? $log->to }}
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                <flux:badge color="{{ $log->status->color() }}" size="sm">
-                                    {{ $log->status->label() }}
-                                </flux:badge>
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                @if ($log->reference)
-                                    @if ($log->reference instanceof \App\Models\Order)
-                                        <a
-                                            href="{{ route('orders.show', $log->reference) }}"
-                                            class="font-medium text-[var(--tailorpro-breadcrumb-accent)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tm-accent)] dark:text-[var(--tm-accent)]"
-                                            wire:navigate
-                                        >
-                                            Order #{{ $log->reference->order_no }}
-                                        </a>
+                    <flux:table.rows>
+                        @foreach ($logs as $log)
+                            <flux:table.row wire:key="sms-{{ $log->id }}">
+                                <flux:table.cell class="whitespace-nowrap">
+                                    {{ $log->created_at->format('M d, Y H:i') }}
+                                </flux:table.cell>
+                                <flux:table.cell class="font-mono text-sm">
+                                    {{ phone_display($log->to) ?? $log->to }}
+                                </flux:table.cell>
+                                <flux:table.cell class="text-sm">{{ $log->branch?->name ?? __('Branch unavailable') }}</flux:table.cell>
+                                <flux:table.cell>
+                                    <flux:badge color="{{ $log->status->color() }}" size="sm">
+                                        {{ $log->deliveryLabel() }}
+                                    </flux:badge>
+                                </flux:table.cell>
+                                <flux:table.cell>
+                                    @if ($log->reference)
+                                        @if ($log->reference instanceof \App\Models\Order)
+                                            <a
+                                                href="{{ route('orders.show', $log->reference) }}"
+                                                class="font-medium text-[var(--tailorpro-breadcrumb-accent)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--tm-accent)] dark:text-[var(--tm-accent)]"
+                                                wire:navigate
+                                            >
+                                                Order #{{ $log->reference->order_no }}
+                                            </a>
+                                        @else
+                                            {{ class_basename($log->reference_type) }} #{{ $log->reference_id }}
+                                        @endif
                                     @else
-                                        {{ class_basename($log->reference_type) }} #{{ $log->reference_id }}
+                                        <span class="text-zinc-400">-</span>
                                     @endif
-                                @else
-                                    <span class="text-zinc-400">-</span>
-                                @endif
-                            </flux:table.cell>
-                            <flux:table.cell class="max-w-xs truncate text-sm text-zinc-600 dark:text-zinc-400">
-                                {{ \Illuminate\Support\Str::limit($log->message, 50) }}
-                            </flux:table.cell>
-                            <flux:table.cell class="font-mono text-xs text-zinc-500">
-                                {{ $log->provider_message_id ?? '-' }}
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                <flux:button size="xs" variant="ghost" wire:click="showDetails({{ $log->id }})" :aria-label="__('View SMS details')">
-                                    <x-icon name="visibility" class="size-4" />
-                                </flux:button>
-                            </flux:table.cell>
-                        </flux:table.row>
-                    @endforeach
-                </flux:table.rows>
-            </flux:table>
+                                </flux:table.cell>
+                                <flux:table.cell class="max-w-xs truncate text-sm text-zinc-600 dark:text-zinc-400">
+                                    {{ \Illuminate\Support\Str::limit($log->message, 50) }}
+                                </flux:table.cell>
+                                <flux:table.cell class="font-mono text-xs text-zinc-500">
+                                    {{ $log->provider_message_id ?? '-' }}
+                                </flux:table.cell>
+                                <flux:table.cell>
+                                    <flux:button size="xs" variant="ghost" wire:click="showDetails({{ $log->id }})" :aria-label="__('View SMS details')">
+                                        <x-icon name="visibility" class="size-4" />
+                                    </flux:button>
+                                </flux:table.cell>
+                            </flux:table.row>
+                        @endforeach
+                    </flux:table.rows>
+                </flux:table>
+            </div>
 
             {{-- Pagination --}}
             <div class="mt-4">
@@ -209,7 +207,7 @@
                 <div class="flex items-center justify-between">
                     <flux:heading size="lg">{{ __('SMS Details') }}</flux:heading>
                     <flux:badge color="{{ $selectedLog->status->color() }}" size="lg">
-                        {{ $selectedLog->status->label() }}
+                        {{ $selectedLog->deliveryLabel() }}
                     </flux:badge>
                 </div>
 
@@ -225,6 +223,10 @@
                     <div>
                         <flux:label>{{ __('Provider') }}</flux:label>
                         <flux:text>{{ ucfirst($selectedLog->provider) }}</flux:text>
+                    </div>
+                    <div>
+                        <flux:text class="text-sm text-zinc-500">{{ __('Branch') }}</flux:text>
+                        <flux:text>{{ $selectedLog->branch?->name ?? __('Branch unavailable') }}</flux:text>
                     </div>
                     @if ($selectedLog->template_code)
                         <div>
@@ -275,6 +277,20 @@
                     </div>
                 </div>
 
+                @can('sms.send')
+                    @if ($selectedLog->provider === 'beem' && $selectedLog->provider_message_id && $selectedLog->status === \App\Enums\SmsStatus::Sent)
+                        <div class="space-y-2">
+                            <flux:text>{{ __('Look up the request ID in the Beem delivery report before recording the final status.') }}</flux:text>
+                            <flux:select wire:model="beemDeliveryOutcome" :label="__('Beem delivery report')">
+                                <flux:select.option value="">{{ __('Select a final status') }}</flux:select.option>
+                                <flux:select.option value="delivered">{{ __('Delivered') }}</flux:select.option>
+                                <flux:select.option value="undelivered">{{ __('Undelivered') }}</flux:select.option>
+                                <flux:select.option value="expired">{{ __('Expired') }}</flux:select.option>
+                            </flux:select>
+                            <flux:button wire:click="recordBeemDelivery">{{ __('Record delivery result') }}</flux:button>
+                        </div>
+                    @endif
+                @endcan
                 @if ($selectedLog->provider_response)
                     <div>
                         <flux:label>{{ __('Provider Response') }}</flux:label>

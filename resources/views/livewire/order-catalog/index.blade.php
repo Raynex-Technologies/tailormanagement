@@ -1,31 +1,28 @@
 <div class="space-y-5">
-    <section class="rounded-2xl p-5 text-white shadow-lg sm:p-6" style="background: linear-gradient(135deg, var(--tm-hero) 0%, color-mix(in srgb, var(--tm-hero) 88%, #ffffff 12%) 100%);" data-theme-hero data-orders-workspace-header>
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:breadcrumbs class="mb-5 text-white/70">
-                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
-                    <flux:breadcrumbs.item :href="route('orders.index')" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Orders') }}</flux:breadcrumbs.item>
-                    <flux:breadcrumbs.item class="!text-white">{{ __('Order Catalog') }}</flux:breadcrumbs.item>
-                </flux:breadcrumbs>
-                <h1 class="text-2xl font-semibold">{{ __('Order Catalog') }}</h1>
-                <p class="mt-1 max-w-2xl text-sm text-white/65">{{ __('Maintain reusable garments, services and commercial packages for faster order entry.') }}</p>
-            </div>
+    <x-studio.workspace-header :title="__('Order Catalog')" :subtitle="__('Maintain reusable garments, services and commercial packages for faster order entry.')" data-orders-workspace-header>
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item :href="route('orders.index')" wire:navigate>{{ __('Orders') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ __('Order Catalog') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+
+        <x-slot:actions>
             @if ($tab === 'items' && $canManageItems)
-                <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                    @can('garment-options.view')
-                        <flux:button :href="route('admin.garment-options.index')" wire:navigate variant="ghost" icon="adjustments-horizontal" class="w-full border border-white/25 !text-white hover:!bg-white/10 sm:w-auto">
-                            {{ __('Garment Customizations') }}
-                        </flux:button>
-                    @endcan
-                    <flux:button :href="route('order-catalog.items.create')" wire:navigate variant="primary" icon="plus" class="w-full sm:w-auto">{{ __('New Catalog Item') }}</flux:button>
-                </div>
+                @can('garment-options.view')
+                    <flux:button :href="route('admin.garment-options.index')" wire:navigate variant="outline" class="studio-hero-secondary" icon="adjustments-horizontal">
+                        {{ __('Garment Customizations') }}
+                    </flux:button>
+                @endcan
+                <flux:button :href="route('order-catalog.items.create')" wire:navigate variant="primary" icon="plus">{{ __('New Catalog Item') }}</flux:button>
             @elseif ($tab === 'packages' && $canManagePackages)
-                <flux:button :href="route('order-catalog.packages.create')" wire:navigate variant="primary" icon="plus" class="w-full sm:w-auto">{{ __('New Package') }}</flux:button>
+                <flux:button :href="route('order-catalog.packages.create')" wire:navigate variant="primary" icon="plus">{{ __('New Package') }}</flux:button>
             @elseif ($tab === 'measurements' && $canManageMeasurements)
-                <flux:button :href="route('order-catalog.measurements.create')" wire:navigate variant="primary" icon="plus" class="w-full sm:w-auto">{{ __('Add Measurement') }}</flux:button>
+                <flux:button :href="route('order-catalog.measurements.create')" wire:navigate variant="primary" icon="plus">{{ __('Add Measurement') }}</flux:button>
             @endif
-        </div>
-    </section>
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle">{{ session('success') }}</flux:callout>

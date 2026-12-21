@@ -35,7 +35,7 @@ class CustomerMeasurements1BPortfolioTest extends TestCase
 
         $this->assertLessThan(
             strpos($response->getContent(), 'Order History'),
-            strpos($response->getContent(), 'Saved body measurements and immutable revision history.'),
+            strpos($response->getContent(), 'Measurements &amp; Profiles'),
         );
 
         auth()->logout();

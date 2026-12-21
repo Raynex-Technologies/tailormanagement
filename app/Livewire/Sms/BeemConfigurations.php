@@ -122,21 +122,23 @@ class BeemConfigurations extends Component
         session()->flash('success', __('SMS templates saved.'));
     }
 
-    public function sendMarketing(): void
+    public function reviewMarketingDraft(): void
     {
         $this->authorize('sms.send');
-        $this->validate([
+        $draft = $this->validate([
             'selectedCustomerIds' => 'required|array|min:1',
-            'selectedCustomerIds.*' => 'exists:customers,id',
+            'selectedCustomerIds.*' => 'integer|distinct',
             'marketingMessage' => 'required|string|max:1000',
         ]);
 
-        // Placeholder: enqueue or send via your SMS service. For now just flash success.
-        $count = count($this->selectedCustomerIds);
-        session()->flash('success', __('Marketing message will be sent to :count customer(s). (Sending can be wired to your SMS service.)', ['count' => $count]));
+        $count = Customer::query()->whereKey($draft['selectedCustomerIds'])->count();
+        if ($count !== count($draft['selectedCustomerIds'])) {
+            $this->addError('selectedCustomerIds', __('Select recipients from this branch scope.'));
 
-        $this->selectedCustomerIds = [];
-        $this->marketingMessage = '';
+            return;
+        }
+
+        session()->flash('marketingDraft', trans_choice('Draft reviewed for :count recipient.|Draft reviewed for :count recipients.', $count));
     }
 
     public function getCustomersProperty()

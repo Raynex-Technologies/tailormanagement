@@ -3,6 +3,7 @@
 namespace App\Services\Orders;
 
 use App\Models\Customer;
+use App\Models\CustomerWearer;
 use App\Models\OrderMeasurement;
 use App\Services\Measurements\CustomerMeasurementProfileService;
 use App\Support\Orders\OrderMeasurementSnapshot;
@@ -20,11 +21,16 @@ final class OrderMeasurementSavebackService
      * @param  array<int, array<string, mixed>>  $lines
      * @return array<string, mixed>|null
      */
-    public function proposal(Customer $customer, array $lines, bool $isEdit): ?array
-    {
-        $current = $this->profiles->currentFor($customer);
+    public function proposal(
+        Customer $customer,
+        array $lines,
+        bool $isEdit,
+        ?CustomerWearer $wearer = null,
+        ?Collection $originals = null,
+    ): ?array {
+        $current = $this->profiles->currentFor($customer, $wearer);
         $currentValues = $current?->values->keyBy('measurement_field_id') ?? collect();
-        $originalByLine = $isEdit ? $this->originalCanonicalValues($lines) : collect();
+        $originalByLine = $originals ?? ($isEdit ? $this->originalCanonicalValues($lines) : collect());
         $occurrences = collect();
 
         foreach ($lines as $lineIndex => $line) {
@@ -38,7 +44,8 @@ final class OrderMeasurementSavebackService
 
                 if ($isEdit && filled($line['id'] ?? null)) {
                     $original = $originalByLine->get((int) $line['id'], collect())->get($fieldId);
-                    if ($original && $this->sameValue($value, $unit, $original['value'], $original['unit'])) {
+                    if ($original && (! ($line['wearer_reassigned'] ?? false) || ($line['verified_legacy_attribution'] ?? false))
+                        && $this->sameValue($value, $unit, $original['value'], $original['unit'])) {
                         continue;
                     }
                 }
@@ -104,6 +111,26 @@ final class OrderMeasurementSavebackService
         ];
     }
 
+    public function groupedProposals(Customer $customer, array $lines, bool $isEdit): array
+    {
+        $originals = $isEdit ? $this->originalCanonicalValues($lines) : collect();
+
+        return collect($lines)
+            ->filter(fn (array $line): bool => ($line['wearer'] ?? null) && ! $line['wearer']->archived_at)
+            ->groupBy(fn (array $line): string => $line['wearer']->is_personal ? 'personal' : 'wearer_'.$line['wearer']->id, preserveKeys: true)
+            ->map(function (Collection $lines, string $key) use ($customer, $isEdit, $originals): ?array {
+                $wearer = $lines->first()['wearer'];
+                $proposal = $this->proposal($customer, $lines->all(), $isEdit, $wearer->is_personal ? null : $wearer, $originals);
+
+                return $proposal ? [
+                    ...$proposal,
+                    'wearer_id' => $wearer->id,
+                    'wearer_name' => $wearer->is_personal ? $customer->name : $wearer->name,
+                    'choice_prefix' => $key === 'personal' ? '' : $key.'_',
+                ] : null;
+            })->filter()->all();
+    }
+
     /**
      * @param  array<string, mixed>  $proposal
      * @param  array<int|string, string>  $choices
@@ -119,7 +146,8 @@ final class OrderMeasurementSavebackService
 
         foreach ($proposal['conflicts'] ?? [] as $conflict) {
             $fieldId = (int) ($conflict['field_id'] ?? 0);
-            $choice = (string) ($choices[$fieldId] ?? '');
+            $choiceKey = ($proposal['choice_prefix'] ?? '').$fieldId;
+            $choice = (string) ($choices[$choiceKey] ?? '');
             if ($choice === 'keep') {
                 continue;
             }
@@ -127,7 +155,7 @@ final class OrderMeasurementSavebackService
             $selected = collect($conflict['options'] ?? [])->firstWhere('key', $choice);
             if (! $selected) {
                 throw ValidationException::withMessages([
-                    "customerMeasurementConflictChoices.$fieldId" => __('Choose which value, or the existing customer value, should be reusable.'),
+                    "customerMeasurementConflictChoices.$choiceKey" => __('Choose a value to reuse or keep the existing measurement.'),
                 ]);
             }
 

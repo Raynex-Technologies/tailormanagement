@@ -1,14 +1,14 @@
 <div class="mx-auto flex max-w-5xl flex-col gap-5">
-    <x-orders.workspace-header class="!mb-0" :title="$measurementId ? __('Edit Measurement') : __('New Measurement')" :subtitle="__('Define a reusable dimensional measurement and the garment types that use it.')">
+    <x-studio.workspace-header data-orders-workspace-header class="!mb-0" :title="$measurementId ? __('Edit Measurement') : __('New Measurement')" :subtitle="__('Define a reusable dimensional measurement and the garment types that use it.')">
         <x-slot:breadcrumbs>
             <flux:breadcrumbs class="text-white/70">
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" class="!text-white/70 hover:!text-white" wire:navigate />
                 <flux:breadcrumbs.item :href="route('orders.index')" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Orders') }}</flux:breadcrumbs.item>
                 <flux:breadcrumbs.item :href="route('order-catalog.index', ['tab' => 'measurements'])" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Order Catalog') }}</flux:breadcrumbs.item>
                 <flux:breadcrumbs.item class="!text-white">{{ $measurementId ? __('Edit Measurement') : __('New Measurement') }}</flux:breadcrumbs.item>
             </flux:breadcrumbs>
         </x-slot:breadcrumbs>
-    </x-orders.workspace-header>
+    </x-studio.workspace-header>
     <x-orders.catalog-navigation active="measurements" />
 
     <form wire:submit="save" class="space-y-5">
@@ -23,7 +23,7 @@
                     @error('code')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                 </div>
                 <div>
-                    <flux:select wire:model="defaultUnit" label="{{ __('Default unit') }}" required>
+                    <flux:select wire:model.live="defaultUnit" label="{{ __('Default unit') }}" required>
                         <flux:select.option value="cm">{{ __('Centimetres (cm)') }}</flux:select.option>
                         <flux:select.option value="in">{{ __('Inches (in)') }}</flux:select.option>
                         <flux:select.option value="kg">{{ __('Kilograms (kg)') }}</flux:select.option>
@@ -35,7 +35,7 @@
                         <input type="checkbox" wire:model="isGlobal" class="mt-1 rounded border-zinc-300">
                         <span><strong class="block text-sm">{{ __('Globally available') }}</strong><span class="text-xs text-zinc-500">{{ __('Show in online booking for every garment type.') }}</span></span>
                     </label>
-                    <label class="flex items-center gap-3 px-1 text-sm"><input type="checkbox" wire:model="isActive" class="rounded border-zinc-300"><span>{{ __('Active for new configuration') }}</span></label>
+                    <label class="flex items-center gap-3 px-1 text-sm"><input type="checkbox" wire:model.live="isActive" class="rounded border-zinc-300"><span>{{ __('Active for new configuration') }}</span></label>
                 </div>
                 <div class="md:col-span-2"><flux:textarea wire:model="instructions" label="{{ __('Measuring instruction') }}" rows="3" placeholder="{{ __('Optional guidance for taking this measurement consistently.') }}" />@error('instructions')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
             </div>
@@ -50,7 +50,7 @@
                     @php($settings = $categoryApplicability[$category->id] ?? ['selected' => false, 'required' => false, 'sort_order' => 0])
                     <div class="grid gap-3 rounded-xl border border-zinc-200 p-4 dark:border-white/10 sm:grid-cols-[minmax(0,1fr)_auto_8rem] sm:items-center">
                         <label class="flex items-center gap-3 font-medium text-zinc-800 dark:text-zinc-100"><input type="checkbox" wire:model.live="categoryApplicability.{{ $category->id }}.selected" class="rounded border-zinc-300">{{ $category->name }} @if (! $category->is_active)<flux:badge size="sm">{{ __('Archived') }}</flux:badge>@endif</label>
-                        <label class="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300"><input type="checkbox" wire:model="categoryApplicability.{{ $category->id }}.required" class="rounded border-zinc-300" @disabled(! $settings['selected'])>{{ __('Required') }}</label>
+                        <label class="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-300"><input type="checkbox" wire:model.live="categoryApplicability.{{ $category->id }}.required" class="rounded border-zinc-300" @disabled(! $settings['selected'])>{{ __('Required') }}</label>
                         <flux:input type="number" min="0" max="9999" wire:model="categoryApplicability.{{ $category->id }}.sort_order" aria-label="{{ __('Display order for :category', ['category' => $category->name]) }}" :disabled="!$settings['selected']" />
                     </div>
                 @empty
@@ -58,6 +58,22 @@
                 @endforelse
             </div>
         </section>
+
+        <x-orders.catalog-preview>
+            <div class="flex flex-wrap items-center gap-2">
+                <p class="font-semibold wrap-anywhere">{{ filled($name) ? $name : __('Unnamed measurement') }} ({{ $defaultUnit }})</p>
+                <flux:badge size="sm" :color="$isActive ? 'green' : 'zinc'">{{ $isActive ? __('Active') : __('Archived') }}</flux:badge>
+            </div>
+            @if ($isActive)
+                <ul class="mt-2 space-y-1">
+                    @forelse ($categories->filter(fn ($category) => $category->is_active && ($categoryApplicability[$category->id]['selected'] ?? false)) as $category)
+                        <li class="wrap-anywhere">{{ $category->name }} · {{ $categoryApplicability[$category->id]['required'] ? __('Required') : __('Optional') }}</li>
+                    @empty
+                        <li>{{ __('No active garment types selected') }}</li>
+                    @endforelse
+                </ul>
+            @endif
+        </x-orders.catalog-preview>
 
         <section class="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-zinc-900">
             <div class="grid gap-2 sm:grid-flow-col sm:auto-cols-max sm:justify-end">

@@ -8,6 +8,7 @@ use App\Models\PaymentMethod;
 use App\Services\Orders\OrderPaymentService;
 use App\Support\Livewire\NormalizesMoneyInputs;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class Panel extends Component
@@ -16,6 +17,9 @@ class Panel extends Component
     use NormalizesMoneyInputs;
 
     public Order $order;
+
+    #[Locked]
+    public bool $showTriggerLabel = false;
 
     // Authorization flags
     public bool $canViewPayments = false;
@@ -118,7 +122,7 @@ class Panel extends Component
         $this->validate();
 
         try {
-            $paymentService->recordPayment($this->order, [
+            $payment = $paymentService->recordPayment($this->order, [
                 'amount' => $this->amount,
                 'payment_method_id' => $this->payment_method_id,
                 'reference' => $this->reference,
@@ -133,14 +137,17 @@ class Panel extends Component
             $this->showPaymentModal = false;
             $this->resetPaymentForm();
 
-            // Dispatch browser event for parent component refresh
-            $this->dispatch('payment-recorded');
-
-            session()->flash('success', 'Payment recorded successfully.');
+            if ($this->showTriggerLabel) {
+                $this->dispatch('invoice-payment-recorded', paymentId: $payment->id);
+            } else {
+                $this->dispatch('payment-recorded');
+                session()->flash('success', 'Payment recorded successfully.');
+            }
         } catch (\Illuminate\Validation\ValidationException $e) {
             throw $e;
         } catch (\Exception $e) {
-            session()->flash('error', 'Failed to record payment: '.$e->getMessage());
+            report($e);
+            $this->addError('payment', __('The payment could not be recorded. Review the order balance before retrying.'));
         }
     }
 

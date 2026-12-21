@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\SmsStatus;
 use App\Models\Concerns\BranchScoped;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -44,6 +45,36 @@ class SmsLog extends Model
         return $this->morphTo();
     }
 
+    protected function message(): Attribute
+    {
+        return Attribute::get(fn (?string $value) => $this->template_code === 'booking_verification'
+            ? '[Verification code redacted]' : $value);
+    }
+
+    protected function providerResponse(): Attribute
+    {
+        return Attribute::get(function (?string $value): ?string {
+            if ($this->template_code !== 'booking_verification' || $value === null) {
+                return $value;
+            }
+
+            return json_encode(array_intersect_key(json_decode($value, true) ?: [], array_flip(['http_status', 'outcome_unknown', 'skipped', 'reason'])));
+        });
+    }
+
+    public function deliveryLabel(): string
+    {
+        $response = json_decode($this->provider_response ?? '{}', true) ?: [];
+        if ($this->status === SmsStatus::Failed && (($response['outcome_unknown'] ?? false) || ($response['error_code'] ?? null) === 'delivery_unknown')) {
+            return __('Delivery unknown');
+        }
+        if ($this->status === SmsStatus::Sent && ($this->provider === 'beem' || ($response['status'] ?? null) === 'accepted')) {
+            return __('Accepted by provider');
+        }
+
+        return $this->status->label();
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -62,7 +93,7 @@ class SmsLog extends Model
                 $subquery
                     ->selectRaw('1')
                     ->from('sms_logs as successful_retries')
-                    ->where('successful_retries.status', SmsStatus::Sent->value)
+                    ->whereIn('successful_retries.status', [SmsStatus::Sent->value, SmsStatus::Delivered->value])
                     ->whereColumn('successful_retries.created_at', '>', 'sms_logs.created_at')
                     ->whereColumn('successful_retries.provider', 'sms_logs.provider')
                     ->whereColumn('successful_retries.to', 'sms_logs.to')
@@ -83,7 +114,7 @@ class SmsLog extends Model
                 $subquery
                     ->selectRaw('1')
                     ->from('sms_logs as successful_retries')
-                    ->where('successful_retries.status', SmsStatus::Sent->value)
+                    ->whereIn('successful_retries.status', [SmsStatus::Sent->value, SmsStatus::Delivered->value])
                     ->whereColumn('successful_retries.created_at', '>', 'sms_logs.created_at')
                     ->whereColumn('successful_retries.provider', 'sms_logs.provider')
                     ->whereColumn('successful_retries.to', 'sms_logs.to')

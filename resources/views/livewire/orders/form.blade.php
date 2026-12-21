@@ -1,23 +1,23 @@
-<div>
+<div class="studio-workspace studio-order-editor">
     <flux:main class="p-0">
-        <x-orders.workspace-header
+        <x-studio.workspace-header data-orders-workspace-header
             :title="$isEdit ? __('Edit Order :order', ['order' => $order->order_no]) : __('Create New Order')"
-            :subtitle="$isEdit ? __('Update customer, order contents and fulfillment details.') : __('Create a customer order and configure its contents in one guided workspace.')"
+            :subtitle="__('Set the customer, garments, measurements, and payment details for this order.')"
         >
             <x-slot:breadcrumbs>
                 <flux:breadcrumbs class="text-white/70">
-                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
-                    <flux:breadcrumbs.item :href="route('orders.index')" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Orders') }}</flux:breadcrumbs.item>
-                    <flux:breadcrumbs.item class="!text-white">{{ $isEdit ? __('Edit Order') : __('New Order') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                    <flux:breadcrumbs.item :href="route('orders.index')" wire:navigate>{{ __('Orders') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ $isEdit ? __('Edit Order') : __('New Order') }}</flux:breadcrumbs.item>
                 </flux:breadcrumbs>
             </x-slot:breadcrumbs>
 
             <x-slot:actions>
-                <flux:button variant="outline" :href="route('orders.index')" class="w-full !border-white/25 !bg-white/10 !text-white hover:!bg-white/20 sm:w-auto" wire:navigate>
+                <flux:button variant="outline" :href="route('orders.index')" class="studio-hero-secondary w-full sm:w-auto" wire:navigate>
                     {{ __('Back to Orders') }}
                 </flux:button>
             </x-slot:actions>
-        </x-orders.workspace-header>
+        </x-studio.workspace-header>
 
         {{-- Error Display --}}
         @if ($errors->any())
@@ -53,15 +53,14 @@
 
         <form id="order-form" wire:submit.prevent="save" class="space-y-6">
             {{-- Compact order context and scheduling --}}
-            <flux:card class="overflow-visible" data-order-setup>
+            <flux:card class="overflow-visible studio-panel" data-order-setup>
                 <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <flux:heading size="lg">{{ __('Order Setup') }}</flux:heading>
-                        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Set the customer, schedule and responsibility before adding order contents.') }}</p>
                     </div>
                     @if ((!$showBranchSelector || $isEdit) && $effectiveBranchName)
                         <span class="inline-flex items-center gap-2 rounded-full bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-600 dark:bg-white/5 dark:text-zinc-300" data-order-branch-context>
-                            <i class="fa-duotone fa-code-branch" aria-hidden="true"></i>
+                            <x-studio.icon name="branch" />
                             {{ __('Branch: :branch', ['branch' => $effectiveBranchName]) }}
                         </span>
                     @endif
@@ -86,9 +85,10 @@
                         <h2 id="order-customer-heading" class="sr-only">{{ __('Customer') }}</h2>
 
                         @if ($selectedCustomer)
-                                <div class="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 dark:border-emerald-500/20 dark:bg-emerald-500/5 sm:flex-row sm:items-center sm:justify-between" data-selected-customer>
+                                <div class="flex flex-col gap-3 studio-identity px-4 py-3 sm:flex-row sm:items-center sm:justify-between" data-selected-customer>
                                     <div class="min-w-0">
-                                        <p class="truncate font-semibold text-zinc-900 dark:text-white">{{ $selectedCustomer->name }}</p>
+                                        <p class="text-xs text-zinc-600 dark:text-zinc-400">{{ __('Billed to') }}</p>
+                                        <p class="font-semibold [overflow-wrap:anywhere]">{{ $selectedCustomer->name }}</p>
                                         <p class="mt-0.5 text-sm text-zinc-600 dark:text-zinc-300">
                                             {{ $selectedCustomer->phone ?: __('No phone') }}
                                             @if($selectedCustomer->code)
@@ -99,10 +99,39 @@
                                             @endif
                                         </p>
                                     </div>
-                                    <flux:button type="button" size="sm" variant="ghost" wire:click="clearSelectedCustomer" class="w-full sm:w-auto">
-                                        {{ __('Change') }}
-                                    </flux:button>
+                                    @if (! $reassignmentReason)
+                                        <flux:button type="button" size="sm" variant="ghost" wire:click="clearSelectedCustomer" class="w-full sm:w-auto">
+                                            {{ __('Change') }}
+                                        </flux:button>
+                                    @endif
                                 </div>
+                                @if ($reassignmentReason)
+                                    <p class="mt-1 text-xs text-zinc-500">{{ $reassignmentReason }}</p>
+                                @endif
+                                @if ($activeOrderWearers->count() > 1 || auth()->user()?->can('customers.update'))
+                                    <div class="mt-3 flex flex-wrap items-end gap-2" data-order-wearers>
+                                        @if ($activeOrderWearers->count() > 1)
+                                            <div class="w-full min-w-0 sm:max-w-xs" wire:key="default-wearer-{{ $selectedCustomer->id }}-{{ $defaultWearerId ?? 'personal' }}">
+                                                <flux:select size="sm" label="{{ __('Making garments for') }}" wire:change="chooseDefaultWearer($event.target.value)">
+                                                    @foreach ($activeOrderWearers as $wearerOption)
+                                                        <option value="{{ $wearerOption->id }}" @selected($wearerOption->id === ($defaultWearerId ?? $personalOrderWearer?->id))>
+                                                            {{ $wearerOption->is_personal ? $selectedCustomer->name.' ('.__('Personal').')' : $wearerOption->name }}
+                                                            {{ $wearerOption->relationship ? ' · '.$wearerOption->relationship : '' }}
+                                                        </option>
+                                                    @endforeach
+                                                </flux:select>
+                                            </div>
+                                        @endif
+                                        @can('customers.update')
+                                            <flux:button size="sm" type="button" variant="ghost" icon="plus" wire:click="openNewWearerModal">
+                                                {{ __('Add Profile') }}
+                                            </flux:button>
+                                        @endcan
+                                        @if ($activeOrderWearers->count() > 1)
+                                            <span class="self-center text-xs text-zinc-500">{{ __('Applies to garments added next.') }}</span>
+                                        @endif
+                                    </div>
+                                @endif
                             @else
                                 <div
                                     class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"
@@ -232,9 +261,9 @@
             </flux:card>
 
             {{-- Order Contents --}}
-            <flux:card>
+            <flux:card class="studio-panel">
                 <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div><flux:heading size="lg">{{ __('Order Contents') }}</flux:heading><p class="mt-1 text-sm text-zinc-500">{{ __('Combine catalog selections with custom order lines.') }}</p></div>
+                    <div><flux:heading size="lg">{{ __('Order Contents') }}</flux:heading></div>
                     <div class="flex flex-wrap gap-2">
                         <flux:button size="sm" variant="primary" wire:click="toggleCatalogPicker" type="button">
                             <i class="fa-duotone fa-grid-2-plus mr-1.5"></i>
@@ -262,12 +291,12 @@
                             @if ($catalogTab === 'packages')
                                 @forelse ($catalogPackages as $catalogPackage)
                                     <button type="button" wire:click="configurePackage({{ $catalogPackage->id }})" class="overflow-hidden rounded-xl border border-zinc-200 text-left transition hover:border-lime-400 dark:border-zinc-700">
-                                        <div class="flex gap-3 p-3"><div class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-700">@if($catalogPackage->cover_image_url)<img src="{{ $catalogPackage->cover_image_url }}" alt="" class="size-full object-cover">@else<i class="fa-duotone fa-box-open-full text-zinc-400"></i>@endif</div><div class="min-w-0"><p class="truncate text-sm font-semibold">{{ $catalogPackage->name }}</p><p class="line-clamp-2 text-xs text-zinc-500">{{ $catalogPackage->description }}</p><p class="mt-1 text-xs">{{ money_currency($catalogPackage->pricing_summary['package_price']) }} · {{ trans_choice(':count component|:count components', $catalogPackage->items->count(), ['count' => $catalogPackage->items->count()]) }}</p>@if((float)$catalogPackage->pricing_summary['difference'] > 0)<p class="text-xs text-emerald-600">{{ __('Save :amount', ['amount' => money_currency($catalogPackage->pricing_summary['difference'])]) }}</p>@endif</div></div>
+                                        <div class="flex gap-3 p-3"><div class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-700">@if($catalogPackage->cover_image_url)<img src="{{ $catalogPackage->cover_image_url }}" alt="" class="size-full object-cover">@else<x-studio.icon name="inventory" class="text-zinc-400" />@endif</div><div class="min-w-0"><p class="truncate text-sm font-semibold">{{ $catalogPackage->name }}</p><p class="line-clamp-2 text-xs text-zinc-500">{{ $catalogPackage->description }}</p><p class="mt-1 text-xs">{{ money_currency($catalogPackage->pricing_summary['package_price']) }} · {{ trans_choice(':count component|:count components', $catalogPackage->items->count(), ['count' => $catalogPackage->items->count()]) }}</p>@if((float)$catalogPackage->pricing_summary['difference'] > 0)<p class="text-xs text-emerald-600">{{ __('Save :amount', ['amount' => money_currency($catalogPackage->pricing_summary['difference'])]) }}</p>@endif</div></div>
                                     </button>
                                 @empty <p class="col-span-full rounded-xl border border-dashed p-5 text-center text-sm text-zinc-500">{{ __('No active packages found for this branch.') }}</p> @endforelse
                             @elseif ($catalogTab === 'catalog')
                                 @forelse ($catalogItems as $catalogItem)
-                                    <button type="button" wire:click="configureDirectCatalogItem({{ $catalogItem->id }})" class="flex gap-3 rounded-xl border border-zinc-200 p-3 text-left transition hover:border-lime-400 dark:border-zinc-700"><div class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-700">@if($catalogItem->image_url)<img src="{{ $catalogItem->image_url }}" alt="" class="size-full object-cover">@else<i class="fa-duotone fa-shirt text-zinc-400"></i>@endif</div><div class="min-w-0"><p class="truncate text-sm font-semibold">{{ $catalogItem->name }}</p><p class="text-xs text-zinc-500">{{ $catalogItem->code }} · {{ $catalogItem->type->label() }}</p><p class="mt-1 text-xs font-medium">{{ money_currency($catalogItem->default_selling_price) }}</p></div></button>
+                                    <button type="button" wire:click="configureDirectCatalogItem({{ $catalogItem->id }})" class="flex gap-3 rounded-xl border border-zinc-200 p-3 text-left transition hover:border-lime-400 dark:border-zinc-700"><div class="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-700">@if($catalogItem->image_url)<img src="{{ $catalogItem->image_url }}" alt="" class="size-full object-cover">@else<x-studio.icon name="garment" class="text-zinc-400" />@endif</div><div class="min-w-0"><p class="truncate text-sm font-semibold">{{ $catalogItem->name }}</p><p class="text-xs text-zinc-500">{{ $catalogItem->code }} · {{ $catalogItem->type->label() }}</p><p class="mt-1 text-xs font-medium">{{ money_currency($catalogItem->default_selling_price) }}</p></div></button>
                                 @empty <p class="col-span-full rounded-xl border border-dashed p-5 text-center text-sm text-zinc-500">{{ __('No active garments or services found for this branch.') }}</p> @endforelse
                             @else
                                 @forelse ($inventoryItems as $inventoryItem)
@@ -299,18 +328,25 @@
                     @php $previousPackageKey = null; @endphp
                     @foreach ($lines as $index => $line)
                         @php $linePackageKey = $line['package_key'] ?? null; @endphp
+                        @php
+                            $lineWearer = $orderWearers->get($line['customer_wearer_id'] ?? 0);
+                            $legacyWearer = ! empty($line['id']) && ! $lineWearer;
+                            $canAssignLineWearer = $selectedCustomer && empty($line['inventory_item_id'])
+                                && (($line['measurement_enabled'] ?? false) || ($line['catalog_item_type'] ?? null) === 'garment');
+                            $effectiveWearer = $lineWearer ?? ($legacyWearer ? null : $personalOrderWearer);
+                        @endphp
                         @if ($linePackageKey && $linePackageKey !== $previousPackageKey && isset($packages[$linePackageKey]))
                             @php $packageState = $packages[$linePackageKey]['configured_snapshot']; @endphp
                             <div class="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 dark:border-indigo-500/20 dark:bg-indigo-500/5" wire:key="package-heading-{{ $linePackageKey }}">
                                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                                    <div><div class="flex items-center gap-2"><i class="fa-duotone fa-box-open-full text-indigo-500"></i><h3 class="font-semibold uppercase tracking-wide text-zinc-900 dark:text-white">{{ $packageState['name'] }}</h3></div><p class="mt-1 text-sm text-zinc-500">{{ money_currency($packageState['configured_package_total']) }} · {{ __('Source revision :revision', ['revision' => $packageState['revision']]) }}</p></div>
+                                    <div><div class="flex items-center gap-2"><x-studio.icon name="inventory" class="text-indigo-500" /><h3 class="font-semibold uppercase tracking-wide text-zinc-900 dark:text-white">{{ $packageState['name'] }}</h3></div><p class="mt-1 text-sm text-zinc-500">{{ money_currency($packageState['configured_package_total']) }} · {{ __('Source revision :revision', ['revision' => $packageState['revision']]) }}</p></div>
                                     <div class="flex gap-2"><flux:button type="button" size="sm" variant="subtle" wire:click="customizePackage('{{ $linePackageKey }}')">{{ __('Customize Package') }}</flux:button><flux:button type="button" size="sm" variant="ghost" wire:click="removePackage('{{ $linePackageKey }}')" wire:confirm="{{ $isEdit ? __('Remove this package and all of its lines? Inventory changes occur only when the order is saved.') : __('Remove this package and all of its lines?') }}">{{ __('Remove Package') }}</flux:button></div>
                                 </div>
                             </div>
                         @endif
                         <div
                             class="rounded-xl border {{ $linePackageKey ? 'ml-3 border-indigo-100 bg-white dark:border-indigo-500/20 dark:bg-zinc-800' : 'border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/50' }} p-4"
-                            wire:key="line-{{ $line['id'] ?? 'new' }}-{{ $linePackageKey ?? 'ordinary' }}-{{ $line['order_package_template_item_id'] ?? 'custom' }}-{{ $line['package_unit_index'] ?? $index }}"
+                            wire:key="line-{{ $line['id'] ?? $line['draft_key'] ?? $index }}"
                             x-data="{ qty: @js((string) ($line['qty'] ?? '0')), unitPrice: @js((string) ($line['unit_price'] ?? '0')) }"
                         >
                             {{-- Line Header --}}
@@ -328,9 +364,15 @@
                                     @endif
                                 </div>
                                 @if (! $linePackageKey)
-                                    <flux:button size="xs" variant="ghost" wire:click="removeLine({{ $index }})" type="button" title="Remove Item">
-                                        <x-icon name="delete" class="size-4 text-red-500" />
-                                    </flux:button>
+                                    <div class="flex gap-1">
+                                        @if ($canAssignLineWearer && ! $lineWearer?->archived_at)
+                                            <flux:button size="xs" variant="ghost" wire:click="duplicateGarment({{ $index }})" type="button"
+                                                icon="document-duplicate" aria-label="{{ __('Duplicate garment :item', ['item' => $index + 1]) }}" title="{{ __('Duplicate Garment') }}" />
+                                        @endif
+                                        <flux:button size="xs" variant="ghost" wire:click="removeLine({{ $index }})" type="button" title="Remove Item">
+                                            <x-icon name="delete" class="size-4 text-red-500" />
+                                        </flux:button>
+                                    </div>
                                 @endif
                             </div>
 
@@ -393,11 +435,55 @@
                                 @enderror
                                 <div>
                                     <label class="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300">Line Total</label>
-                                    <div class="flex h-10 items-center rounded-lg bg-zinc-100 px-3 font-mono text-zinc-900 dark:bg-zinc-700 dark:text-white" data-line-total-preview x-text="window.TailorMoneyInputs?.multiplyAndFormat(qty, unitPrice) ?? '0'">
+                                    <div class="flex h-10 items-center rounded-lg bg-zinc-100 px-3 tabular-nums text-zinc-900 dark:bg-zinc-700 dark:text-white" data-line-total-preview x-text="window.TailorMoneyInputs?.multiplyAndFormat(qty, unitPrice) ?? '0'">
                                         {{ number_format($lines[$index]['line_total'] ?? 0, 0) }}
                                     </div>
                                 </div>
                             </div>
+
+                            @if ($canAssignLineWearer && ($activeOrderWearers->count() > 1 || $legacyWearer || $lineWearer?->archived_at))
+                                <div class="mt-3 flex flex-wrap items-end gap-2" wire:key="garment-wearer-{{ $index }}-{{ $effectiveWearer?->id }}-{{ $pendingWearerChange['index'] ?? 'none' }}">
+                                    <div class="w-full min-w-0 sm:max-w-xs">
+                                        <flux:select size="sm" label="{{ __('For') }}" :aria-label="__('Made for, item :item', ['item' => $index + 1])"
+                                            wire:change="requestWearerChange({{ $index }}, $event.target.value)">
+                                            @if ($legacyWearer)
+                                                <option value="" selected disabled>{{ __('Profile not recorded') }}</option>
+                                            @elseif ($lineWearer?->archived_at)
+                                                <option value="{{ $lineWearer->id }}" selected disabled>{{ ($line['wearer_name_snapshot'] ?? null) ?: $lineWearer->name }} ({{ __('Archived') }})</option>
+                                            @endif
+                                            @foreach ($activeOrderWearers as $wearerOption)
+                                                <option value="{{ $wearerOption->id }}" @selected($effectiveWearer?->id === $wearerOption->id)>
+                                                    {{ $wearerOption->is_personal ? $selectedCustomer->name.' ('.__('Personal').')' : $wearerOption->name }}
+                                                    {{ $wearerOption->relationship ? ' · '.$wearerOption->relationship : '' }}
+                                                </option>
+                                            @endforeach
+                                        </flux:select>
+                                    </div>
+                                    @if ((float) $line['qty'] > 1)
+                                        <p class="self-center text-xs text-zinc-500">{{ __('Add a separate line for garments made for someone else.') }}</p>
+                                    @endif
+                                </div>
+                            @endif
+                            @error("lines.$index.customer_wearer_id")<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                            @if (($pendingWearerChange['index'] ?? null) === $index)
+                                <div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-500/20 dark:bg-amber-500/5" role="status">
+                                    <p class="[overflow-wrap:anywhere]">{{ $pendingWearerChange['can_keep']
+                                        ? __('Do these measurements belong to :name?', ['name' => $pendingWearerChange['wearer_name']])
+                                        : __('Start a new fitting for :name?', ['name' => $pendingWearerChange['wearer_name']]) }}</p>
+                                    @if (! empty($line['id']))
+                                        <p class="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{{ __('The original saved fitting will stay in the order history.') }}</p>
+                                    @elseif (! $pendingWearerChange['can_keep'])
+                                        <p class="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{{ __('Starting a new fitting clears the draft measurements.') }}</p>
+                                    @endif
+                                    <div class="mt-2 flex flex-wrap gap-2">
+                                        <flux:button type="button" size="sm" variant="ghost" wire:click="cancelWearerChange">{{ __('Keep Current Profile') }}</flux:button>
+                                        <flux:button type="button" size="sm" :variant="$pendingWearerChange['can_keep'] ? 'subtle' : 'primary'" wire:click="confirmWearerChange">{{ __('Start New Fitting') }}</flux:button>
+                                        @if ($pendingWearerChange['can_keep'])
+                                            <flux:button type="button" size="sm" variant="primary" wire:click="confirmWearerChange(true)">{{ __('Confirm and Keep Measurements') }}</flux:button>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endif
 
                             {{-- Structured garment measurements --}}
                             @if ($line['measurement_enabled'] ?? false)
@@ -406,20 +492,31 @@
                                 @php $requiredMissing = $requiredMeasurements->filter(fn ($row) => blank($row['value'] ?? null))->count(); @endphp
                                 <section class="mt-3 flex flex-col gap-3 rounded-lg border border-zinc-200/80 bg-zinc-50/50 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between" aria-label="{{ __('Measurements for :item', ['item' => $line['item_name'] ?: __('order line')]) }}" data-order-line-measurements>
                                     <div class="min-w-0">
-                                        <p class="text-sm font-medium text-zinc-800 dark:text-zinc-100">{{ __('Measurements') }}</p>
-                                        <p class="mt-0.5 text-xs text-zinc-500" data-measurement-status>
+                                        <p class="text-sm font-medium text-zinc-800 dark:text-zinc-100">
+                                            {{ $effectiveWearer ? __('Measurements for :name', ['name' => $effectiveWearer->is_personal ? $selectedCustomer->name : $effectiveWearer->name]) : __('Measurements') }}
+                                        </p>
+                                        <p class="studio-muted mt-0.5 text-xs [overflow-wrap:anywhere]" data-measurement-status>
                                             @if ($recordedMeasurements->isEmpty())
                                                 {{ __('No measurements') }}
                                             @elseif ($line['measurement_source_revision'] ?? null)
-                                                {{ trans_choice(':count measurement recorded|:count measurements recorded', $recordedMeasurements->count(), ['count' => $recordedMeasurements->count()]) }} · {{ __('Copied from customer measurements') }}
+                                                {{ trans_choice(':count measurement recorded|:count measurements recorded', $recordedMeasurements->count(), ['count' => $recordedMeasurements->count()]) }}
+                                                · {{ __('Based on revision :revision', ['revision' => $line['measurement_source_revision']]) }}
+                                                @if ($line['measurement_source_measured_at'] ?? null)
+                                                    · {{ __('Measured :date', ['date' => $line['measurement_source_measured_at']]) }}
+                                                @endif
                                             @elseif ($requiredMissing > 0)
                                                 {{ trans_choice(':count measurement recorded|:count measurements recorded', $recordedMeasurements->count(), ['count' => $recordedMeasurements->count()]) }} · {{ trans_choice(':count required missing', $requiredMissing, ['count' => $requiredMissing]) }}
                                             @else
                                                 {{ trans_choice(':count measurement recorded|:count measurements recorded', $recordedMeasurements->count(), ['count' => $recordedMeasurements->count()]) }} · {{ __('Complete') }}
                                             @endif
                                         </p>
+                                        @if ($recordedMeasurements->isNotEmpty())
+                                            <p class="studio-muted mt-1 text-xs [overflow-wrap:anywhere]">
+                                                {{ $recordedMeasurements->take(3)->map(fn ($row) => trim((($row['label'] ?? '') ?: __('Measurement')).' '.$row['value'].' '.($row['unit'] ?? '')))->implode(' · ') }}
+                                            </p>
+                                        @endif
                                     </div>
-                                    <flux:button type="button" size="sm" variant="subtle" wire:click="openMeasurementModal({{ $index }})" class="w-full sm:w-auto" aria-label="{{ $recordedMeasurements->isEmpty() ? __('Add measurements for :item', ['item' => $line['item_name']]) : __('Edit measurements for :item', ['item' => $line['item_name']]) }}">
+                                    <flux:button type="button" size="sm" variant="subtle" :disabled="(bool) $lineWearer?->archived_at" wire:click="openMeasurementModal({{ $index }})" class="w-full sm:w-auto" aria-label="{{ $recordedMeasurements->isEmpty() ? __('Add measurements for :item', ['item' => $line['item_name']]) : __('Edit measurements for :item', ['item' => $line['item_name']]) }}">
                                         {{ $recordedMeasurements->isEmpty() ? __('+ Add Measurements') : __('Edit Measurements') }}
                                     </flux:button>
                                 </section>
@@ -434,7 +531,7 @@
 
                 {{-- Commercial adjustments and server-authoritative totals --}}
                 <div class="mt-6 border-t border-zinc-200 pt-5 dark:border-zinc-700" data-order-commercial-summary>
-                    <div class="w-full rounded-xl bg-zinc-50/80 p-4 ring-1 ring-inset ring-zinc-200/70 dark:bg-white/5 dark:ring-white/10" data-order-commercial-footer>
+                    <div class="studio-order-summary" data-order-commercial-footer>
                         <div class="grid gap-4 lg:grid-cols-[minmax(13rem,18rem)_minmax(0,1fr)] lg:items-end">
                             <div>
                                 <x-money-input
@@ -448,16 +545,16 @@
                             </div>
                             <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
                                 <div>
-                                    <dt class="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Subtotal</dt>
-                                    <dd class="mt-1 font-mono text-sm font-medium text-zinc-900 dark:text-white">{{ money_currency($subtotal) }}</dd>
+                                    <dt class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Subtotal</dt>
+                                    <dd class="mt-1 tabular-nums text-sm font-medium text-zinc-900 dark:text-white">{{ money_currency($subtotal) }}</dd>
                                 </div>
                                 <div>
-                                    <dt class="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Discount</dt>
-                                    <dd class="mt-1 font-mono text-sm font-medium text-red-600 dark:text-red-400">-{{ money_currency($discount ?? 0) }}</dd>
+                                    <dt class="text-xs font-medium text-zinc-500 dark:text-zinc-400">Discount</dt>
+                                    <dd class="mt-1 tabular-nums text-sm font-medium text-red-600 dark:text-red-400">-{{ money_currency($discount ?? 0) }}</dd>
                                 </div>
                                 <div class="col-span-2 border-t border-zinc-200 pt-3 sm:col-span-1 sm:border-t-0 sm:border-l sm:pl-4 sm:pt-0 dark:border-zinc-700">
                                     <dt class="text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-300">Total</dt>
-                                    <dd class="mt-1 font-mono text-lg font-semibold text-indigo-600 dark:text-indigo-400">{{ money_currency($total) }}</dd>
+                                    <dd class="mt-1 text-lg font-semibold tabular-nums [overflow-wrap:anywhere]">{{ money_currency($total) }}</dd>
                                 </div>
                             </dl>
                         </div>
@@ -583,6 +680,7 @@
             @endif
 
             <section class="border-t border-zinc-200 pt-5 dark:border-zinc-700" data-form-actions="order">
+                <p class="studio-muted mb-3 text-sm sm:text-right">{{ __('After saving, you’ll open the order record to review the fittings and production status.') }}</p>
                 <div class="grid gap-2 sm:grid-flow-col sm:auto-cols-max sm:justify-end">
                     <flux:button variant="ghost" :href="route('orders.index')" class="w-full sm:w-auto" wire:navigate>
                         {{ __('Cancel') }}
@@ -600,7 +698,7 @@
             <div class="space-y-5">
                 <div><flux:heading size="lg">{{ __('Add Catalog Item') }}</flux:heading><flux:text class="mt-1">{{ __('Choose the order quantity before adding this item.') }}</flux:text></div>
                 @if ($selectedCatalogItem)
-                    <div class="flex gap-3 rounded-xl bg-zinc-50 p-3 dark:bg-white/5"><div class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white dark:bg-zinc-700">@if($selectedCatalogItem->image_url)<img src="{{ $selectedCatalogItem->image_url }}" alt="" class="size-full object-cover">@else<i class="fa-duotone fa-shirt text-zinc-400"></i>@endif</div><div><p class="font-semibold">{{ $selectedCatalogItem->name }}</p><p class="text-xs text-zinc-500">{{ $selectedCatalogItem->code }} · {{ $selectedCatalogItem->quantity_behavior->label() }}</p><p class="mt-1 text-sm">{{ money_currency($selectedCatalogItem->default_selling_price) }}</p></div></div>
+                    <div class="flex gap-3 rounded-xl bg-zinc-50 p-3 dark:bg-white/5"><div class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white dark:bg-zinc-700">@if($selectedCatalogItem->image_url)<img src="{{ $selectedCatalogItem->image_url }}" alt="" class="size-full object-cover">@else<x-studio.icon name="garment" class="text-zinc-400" />@endif</div><div><p class="font-semibold">{{ $selectedCatalogItem->name }}</p><p class="text-xs text-zinc-500">{{ $selectedCatalogItem->code }} · {{ $selectedCatalogItem->quantity_behavior->label() }}</p><p class="mt-1 text-sm">{{ money_currency($selectedCatalogItem->default_selling_price) }}</p></div></div>
                     <flux:input wire:model="directCatalogQuantity" type="number" min="0.01" step="{{ $selectedCatalogItem->quantity_behavior->value === 'individual' ? '1' : '0.01' }}" label="{{ __('Quantity') }}" />
                     @if ($selectedCatalogItem->quantity_behavior->value === 'individual')<p class="text-xs text-zinc-500">{{ __('Each unit will become an independent line with its own measurements and tailor controls.') }}</p>@else<p class="text-xs text-zinc-500">{{ __('This quantity remains together on one order line.') }}</p>@endif
                     @error('directCatalogQuantity')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
@@ -647,6 +745,7 @@
             </div>
         </flux:modal>
 
+        @can('customers.create')
         <flux:modal wire:model.self="showNewCustomerModal" class="w-full max-w-xl" data-new-customer-modal>
             <form wire:submit="createNewCustomer" class="space-y-5">
                 <div>
@@ -682,11 +781,32 @@
                 </div>
             </form>
         </flux:modal>
+        @endcan
+
+        @can('customers.update')
+            <flux:modal wire:model.self="showNewWearerModal" class="w-full sm:max-w-md">
+                <form wire:submit="createOrderWearer" class="space-y-5">
+                    <flux:heading size="lg">{{ __('Add Profile') }}</flux:heading>
+                    <flux:text>{{ __('This profile will be selected for new garments.') }}</flux:text>
+                    <flux:input wire:model="newWearerName" label="{{ __('Name') }}" maxlength="255" required autofocus />
+                    <flux:input wire:model="newWearerRelationship" label="{{ __('Relationship (optional)') }}" maxlength="100" />
+                    <div class="flex justify-end gap-2">
+                        <flux:button type="button" variant="ghost" wire:click="$set('showNewWearerModal', false)">{{ __('Cancel') }}</flux:button>
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('Add Profile') }}</flux:button>
+                    </div>
+                </form>
+            </flux:modal>
+        @endcan
 
         <flux:modal wire:model.self="showMeasurementModal" class="w-full max-w-5xl" data-measurement-modal>
             <div class="space-y-5">
                 <div>
                     <flux:heading size="lg">{{ __(':action Measurements', ['action' => collect($measurementDraft['measurements'] ?? [])->contains(fn ($row) => filled($row['value'] ?? null)) ? __('Edit') : __('Add')]) }}</flux:heading>
+                    @if ($unassignedModalWearer)
+                        <flux:text class="mt-1">{{ __('Profile not recorded') }}</flux:text>
+                    @elseif ($measurementModalWearerName)
+                        <flux:text class="mt-1 [overflow-wrap:anywhere]">{{ __('For :name', ['name' => $measurementModalWearerName]) }}</flux:text>
+                    @endif
                     <flux:text class="mt-1">
                         @if ($measurementModalPackageName)<span class="font-medium">{{ $measurementModalPackageName }}</span><span aria-hidden="true"> · </span>@endif
                         {{ $measurementDraft['item_name'] ?? __('Garment') }}
@@ -696,7 +816,7 @@
 
                 @if ($selectedCustomer && $measurementProfiles->isNotEmpty())
                     <div class="grid gap-2 rounded-xl bg-emerald-50/60 p-3 dark:bg-emerald-500/5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-                        <flux:select wire:model="measurementDraft.measurement_profile_selection" label="{{ __('Use Customer Measurements') }}">
+                        <flux:select wire:model="measurementDraft.measurement_profile_selection" label="{{ $unassignedModalWearer ? __('Use Billing Customer’s Measurements') : __('Use Saved Measurements') }}">
                             <flux:select.option value="">{{ __('Select saved measurements…') }}</flux:select.option>
                             @foreach ($measurementProfiles as $profile)
                                 <flux:select.option value="{{ $profile->id }}">
@@ -705,10 +825,12 @@
                             @endforeach
                         </flux:select>
                         <flux:button type="button" size="sm" variant="subtle" wire:click="applySelectedDraftMeasurementProfile">{{ __('Apply') }}</flux:button>
-                        @error('measurementDraft.measurement_profile_selection')<p class="text-sm text-red-600 sm:col-span-2">{{ $message }}</p>@enderror
                     </div>
+                    @if ($measurementDraftCopied && filled($measurementDraft['measurement_source_revision'] ?? null))
+                        <p class="studio-muted text-sm" role="status">{{ __('Revision :revision applied to matching fields. Review the values and units below.', ['revision' => $measurementDraft['measurement_source_revision']]) }}</p>
+                    @endif
                 @elseif ($selectedCustomer)
-                    <p class="rounded-lg bg-zinc-50 px-3 py-2 text-sm text-zinc-500 dark:bg-white/5">{{ __('No saved customer measurements. Enter values manually.') }}</p>
+                    <p class="rounded-lg bg-zinc-50 px-3 py-2 text-sm text-zinc-500 dark:bg-white/5">{{ __('No saved measurements for this profile. Enter values for this fitting.') }}</p>
                 @endif
 
                 @if ($measurementDraft['measurement_pending_profile_id'] ?? null)
@@ -794,51 +916,56 @@
         <flux:modal wire:model.self="showCustomerMeasurementSavebackModal" class="w-full max-w-2xl" data-customer-measurement-saveback>
             <div class="space-y-5">
                 <div>
-                    <flux:heading size="lg">{{ __('Customer Measurements') }}</flux:heading>
-                    <flux:text class="mt-1">
-                        @if ($customerMeasurementSaveback['has_current'] ?? false)
-                            {{ __('Some order measurements differ from :customer’s current saved measurements.', ['customer' => $customerMeasurementSaveback['customer_name'] ?? __('this customer')]) }}
-                        @else
-                            {{ __('This order contains reusable measurements for :customer.', ['customer' => $customerMeasurementSaveback['customer_name'] ?? __('this customer')]) }}
-                        @endif
-                    </flux:text>
+                    <flux:heading size="lg">{{ trans_choice('Save to Measurement Profile|Save to Measurement Profiles', count($customerMeasurementSaveback)) }}</flux:heading>
+                    <flux:text class="mt-1">{{ __('Choose whose measurements to save for future orders. This fitting will be saved with the order.') }}</flux:text>
                 </div>
+                @error('measurementReview')
+                    <p class="text-sm text-red-600">{{ $message }}</p>
+                    <flux:button type="button" size="sm" variant="subtle" wire:click="save">{{ __('Review Latest Values') }}</flux:button>
+                @enderror
+                @error('rows')<p class="text-sm text-red-600">{{ $message }}</p>@enderror
 
-                @if (($customerMeasurementSaveback['changes'] ?? []) !== [])
-                    <div class="divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-700 dark:border-zinc-700">
-                        @foreach ($customerMeasurementSaveback['changes'] as $change)
-                            <div class="grid gap-1 px-3 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto]">
-                                <span class="font-medium">{{ $change['label'] }}</span>
-                                <span>
-                                    @if ($change['current'])<span class="text-zinc-500">{{ $change['current']['value'] }} {{ $change['current']['unit'] }} →</span>@endif
-                                    <span class="font-semibold">{{ $change['value'] }} {{ $change['unit'] }}</span>
-                                </span>
-                            </div>
-                        @endforeach
-                    </div>
-                @endif
-
-                @foreach ($customerMeasurementSaveback['conflicts'] ?? [] as $conflict)
-                    <fieldset class="rounded-xl border border-amber-200 bg-amber-50/60 p-3 dark:border-amber-500/20 dark:bg-amber-500/5">
-                        <legend class="px-1 text-sm font-semibold">{{ $conflict['label'] }} · {{ __('Choose reusable value') }}</legend>
-                        <div class="mt-2 space-y-2">
-                            @foreach ($conflict['options'] as $option)
-                                <flux:radio wire:model="customerMeasurementConflictChoices.{{ $conflict['field_id'] }}" value="{{ $option['key'] }}" label="{{ $option['value'] }} {{ $option['unit'] }} — {{ $option['line_label'] }}" />
-                            @endforeach
-                            @if ($conflict['current'])
-                                <flux:radio wire:model="customerMeasurementConflictChoices.{{ $conflict['field_id'] }}" value="keep" label="{{ __('Keep existing customer value (:value :unit)', ['value' => $conflict['current']['value'], 'unit' => $conflict['current']['unit']]) }}" />
+                @foreach ($customerMeasurementSaveback as $reviewKey => $proposal)
+                    <section class="space-y-3 border-t border-zinc-200 pt-3 dark:border-white/10" wire:key="measurement-review-{{ $reviewKey }}">
+                        <flux:checkbox wire:model.live="selectedMeasurementUpdates.{{ $reviewKey }}" label="{{ $proposal['wearer_name'] }}" class="min-w-0 [overflow-wrap:anywhere]" />
+                        @if ($selectedMeasurementUpdates[$reviewKey] ?? false)
+                            @if ($proposal['changes'] !== [])
+                                <dl class="divide-y divide-zinc-200 text-sm dark:divide-white/10">
+                                    @foreach ($proposal['changes'] as $change)
+                                        <div class="flex flex-wrap justify-between gap-2 py-2">
+                                            <dt>{{ $change['label'] }}</dt>
+                                            <dd>
+                                                @if ($change['current'])<span class="text-zinc-500">{{ $change['current']['value'] }} {{ $change['current']['unit'] }} →</span>@endif
+                                                <span class="font-semibold">{{ $change['value'] }} {{ $change['unit'] }}</span>
+                                            </dd>
+                                        </div>
+                                    @endforeach
+                                </dl>
                             @endif
-                        </div>
-                        @error("customerMeasurementConflictChoices.{$conflict['field_id']}")<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
-                    </fieldset>
-                @endforeach
 
-                <p class="text-xs text-zinc-500">{{ __('Order measurements remain an independent historical snapshot. Saving to the customer creates a new immutable profile revision.') }}</p>
+                            @foreach ($proposal['conflicts'] as $conflict)
+                                @php($choicePath = 'customerMeasurementConflictChoices.'.$proposal['choice_prefix'].$conflict['field_id'])
+                                <fieldset class="rounded-lg border border-amber-200 p-3 dark:border-amber-500/20">
+                                    <legend class="px-1 text-sm font-semibold">{{ $conflict['label'] }} · {{ __('Choose reusable value') }}</legend>
+                                    <div class="space-y-2">
+                                        @foreach ($conflict['options'] as $option)
+                                            <flux:radio wire:model="{{ $choicePath }}" value="{{ $option['key'] }}" label="{{ $option['value'] }} {{ $option['unit'] }} — {{ $option['line_label'] }}" />
+                                        @endforeach
+                                        <flux:radio wire:model="{{ $choicePath }}" value="keep" label="{{ $conflict['current']
+                                            ? __('Keep saved value (:value :unit)', ['value' => $conflict['current']['value'], 'unit' => $conflict['current']['unit']])
+                                            : __('Skip this measurement') }}" />
+                                    </div>
+                                    @error($choicePath)<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
+                                </fieldset>
+                            @endforeach
+                        @endif
+                    </section>
+                @endforeach
 
                 <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                     <flux:button type="button" variant="ghost" wire:click="saveOrderOnly" wire:loading.attr="disabled">{{ __('Save Order Only') }}</flux:button>
                     <flux:button type="button" variant="primary" wire:click="saveOrderWithCustomerMeasurements" wire:loading.attr="disabled">
-                        {{ ($customerMeasurementSaveback['has_current'] ?? false) ? __('Update Customer Measurements') : __('Save Measurements to Customer') }}
+                        {{ __('Save Selected Measurements') }}
                     </flux:button>
                 </div>
             </div>

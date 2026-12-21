@@ -1,32 +1,30 @@
 <div>
     <flux:main class="p-0">
-        {{-- Page Header --}}
-        <div class="mb-6">
-            <flux:breadcrumbs>
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-                <flux:breadcrumbs.item :href="route('orders.index')" wire:navigate>Orders</flux:breadcrumbs.item>
-                <flux:breadcrumbs.item :href="route('orders.show', $deliveryNote->order)" wire:navigate>
-                    {{ $deliveryNote->order?->order_no }}
-                </flux:breadcrumbs.item>
-                <flux:breadcrumbs.item>Delivery Note</flux:breadcrumbs.item>
-            </flux:breadcrumbs>
-        </div>
+        <x-studio.workspace-header :title="$deliveryNote->delivery_note_no" :subtitle="__('Review who received the order, when it was handed over, and what was delivered.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                    <flux:breadcrumbs.item :href="route('orders.index')" wire:navigate>Orders</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item :href="route('orders.show', $deliveryNote->order)" wire:navigate>
+                        {{ $deliveryNote->order?->order_no }}
+                    </flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>Delivery Note</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
+
+            <x-slot:status>
+                <x-studio.status tone="success">{{ __('Handed over') }}</x-studio.status>
+            </x-slot:status>
+
+            <x-slot:actions>
+                <flux:button class="self-start sm:self-auto" variant="primary" :href="route('delivery-notes.print', $deliveryNote)" target="_blank">
+                    <x-icon name="print" class="mr-1 size-4" />
+                    {{ __('Print Delivery Note') }}
+                </flux:button>
+            </x-slot:actions>
+        </x-studio.workspace-header>
 
         <flux:card class="mx-auto max-w-3xl">
-            {{-- Header --}}
-            <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                    <flux:heading size="xl">{{ $deliveryNote->delivery_note_no }}</flux:heading>
-                    <flux:text class="mt-1 text-zinc-600 dark:text-zinc-400">
-                        Delivery Note
-                    </flux:text>
-                </div>
-                <flux:button class="self-start sm:self-auto" variant="subtle" :href="route('delivery-notes.print', $deliveryNote)" target="_blank">
-                    <x-icon name="print" class="mr-1 size-4" />
-                    Print
-                </flux:button>
-            </div>
-
             {{-- Delivery Info --}}
             <div class="mb-6 grid gap-4 rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50 sm:grid-cols-2">
                 <div>
@@ -41,14 +39,14 @@
                         {{ $deliveryNote->deliveredBy?->name ?? 'N/A' }}
                     </p>
                 </div>
-                @if ($deliveryNote->received_by_name)
-                    <div>
-                        <span class="text-sm text-zinc-500 dark:text-zinc-400">Received By</span>
-                        <p class="font-medium text-zinc-900 dark:text-white">
-                            {{ $deliveryNote->received_by_name }}
-                        </p>
-                    </div>
-                @endif
+                <div>
+                    <span class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Received By') }}</span>
+                    <p class="font-medium text-zinc-900 dark:text-white">{{ $deliveryNote->received_by_name ?: __('Unrecorded') }}</p>
+                </div>
+                <div>
+                    <span class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Branch') }}</span>
+                    <p class="font-medium text-zinc-900 dark:text-white">{{ $deliveryNote->branch?->name ?? '—' }}</p>
+                </div>
                 @if ($deliveryNote->received_by_phone)
                     <div>
                         <span class="text-sm text-zinc-500 dark:text-zinc-400">Receiver Phone</span>
@@ -84,7 +82,7 @@
                 </div>
 
                 {{-- Order Lines --}}
-                <div class="overflow-x-auto custom-scrollbar-light">
+                <div class="overflow-x-auto custom-scrollbar-light" role="region" aria-label="{{ __('Delivered order items') }}" tabindex="0">
                     <table class="w-full min-w-[640px] text-sm">
                         <thead>
                             <tr class="border-b border-zinc-200 dark:border-zinc-700">

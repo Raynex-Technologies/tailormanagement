@@ -127,6 +127,27 @@ class StockIntegrityFoundationTest extends TestCase
         $this->assertEquals(0.2, $row->adjusted_qty);
     }
 
+    public function test_report_and_csv_preserve_signed_movements_in_the_selected_period(): void
+    {
+        $this->stock->receive($this->item, '9.50', '12.50', 'fixture receipt', $this->actor);
+        $this->stock->issue($this->item, '2.25', 'fixture issue', $this->actor);
+        $past = $this->stock->adjust($this->item, '1.25', 'outside period', $this->actor);
+        $past->forceFill(['created_at' => now()->subDay()])->save();
+
+        $report = new InventoryReport([
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->toDateString(),
+            'search' => $this->item->sku,
+        ]);
+        $movement = $report->movementSummary()->sole();
+
+        $this->assertEquals(9.5, $movement->received_qty);
+        $this->assertEquals(-2.25, $movement->issued_qty);
+        $this->assertEquals(0, $movement->adjusted_qty);
+        $this->assertEquals(-2.25, $report->exportMovements()[1][7]);
+        $this->assertEquals(28.5, $report->exportStockLevels()[1][5]);
+    }
+
     public function test_partial_returns_are_bounded_and_retry_safe(): void
     {
         $order = $this->order();

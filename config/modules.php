@@ -2,7 +2,8 @@
 
 return [
     'storefront' => [
-        'enabled' => env('MODULE_STOREFRONT_ENABLED', true),
+        // The storefront is outside this TailorPro release.
+        'enabled' => false,
     ],
 
     'bookings' => [

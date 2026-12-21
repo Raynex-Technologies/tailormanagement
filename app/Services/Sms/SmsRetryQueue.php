@@ -19,7 +19,7 @@ class SmsRetryQueue
     {
         $count = 0;
         $success = DB::table('sms_logs as retry_success')->selectRaw('MAX(retry_success.id)')
-            ->where('retry_success.status', SmsStatus::Sent->value);
+            ->whereIn('retry_success.status', [SmsStatus::Sent->value, SmsStatus::Delivered->value]);
         foreach (['branch_id', 'provider', 'to', 'message', 'template_code', 'reference_type', 'reference_id'] as $column) {
             $success->where(function ($query) use ($column) {
                 $query->whereColumn('retry_success.'.$column, 'sms_logs.'.$column)
@@ -28,6 +28,7 @@ class SmsRetryQueue
         }
         SmsLog::query()->select('sms_logs.*')->selectSub($success, 'last_successful_id')
             ->unresolvedFailedRetries()->where('provider', 'beem')
+            ->where(fn ($query) => $query->whereNull('template_code')->orWhere('template_code', '!=', 'booking_verification'))
             ->whereBetween('created_at', [$from, $to])->chunkById(100, function ($logs) use ($actor, &$count) {
                 $entries = [];
                 foreach ($logs as $log) {
@@ -99,6 +100,11 @@ class SmsRetryQueue
 
                 return;
             }
+            if ($log->template_code === 'booking_verification') {
+                $retry->update(['status' => 'skipped', 'reason' => 'Verification codes must be requested again.']);
+
+                return;
+            }
             $attempt = app(SmsService::class)->retryFailedLog($log, $actor, $retry);
             $response = json_decode($attempt->provider_response ?? '{}', true) ?: [];
             $httpStatus = $response['http_status'] ?? null;
@@ -160,7 +166,7 @@ class SmsRetryQueue
             'branch_id' => $log->branch_id, 'provider' => $log->provider,
             'to' => $log->to, 'message' => $log->message,
             'template_code' => $log->template_code, 'reference_type' => $log->reference_type,
-            'reference_id' => $log->reference_id, 'status' => SmsStatus::Sent->value,
-        ])->max('id');
+            'reference_id' => $log->reference_id,
+        ])->whereIn('status', [SmsStatus::Sent->value, SmsStatus::Delivered->value])->max('id');
     }
 }

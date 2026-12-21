@@ -85,8 +85,12 @@
                 }
 
                 .pos-receipt-slip {
-                    width: 80mm;
+                    width: min(100%, 80mm);
                     filter: none;
+                }
+
+                .pos-receipt-body {
+                    padding: 3mm 4mm;
                 }
             }
         </style>

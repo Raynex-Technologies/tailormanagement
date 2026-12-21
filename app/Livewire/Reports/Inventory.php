@@ -91,8 +91,16 @@ class Inventory extends Component
 
     public function setView(string $view): void
     {
+        abort_unless(in_array($view, ['stock', 'movement'], true), 422);
         $this->view = $view;
         $this->resetPage();
+    }
+
+    public function updated(string $field): void
+    {
+        if (in_array($field, ['dateFrom', 'dateTo', 'categoryId', 'lowStockOnly', 'search'], true)) {
+            $this->resetPage();
+        }
     }
 
     public function resetFilters(): void
@@ -111,7 +119,8 @@ class Inventory extends Component
             abort(403);
         }
 
-        $data = $this->report->exportStockLevels();
+        $view = $this->view === 'movement' ? 'movements' : 'stock';
+        $data = $view === 'movements' ? $this->report->exportMovements() : $this->report->exportStockLevels();
 
         return response()->streamDownload(function () use ($data) {
             $handle = fopen('php://output', 'w');
@@ -119,7 +128,7 @@ class Inventory extends Component
                 fputcsv($handle, $row);
             }
             fclose($handle);
-        }, 'inventory-report-' . now()->format('Y-m-d') . '.csv', [
+        }, 'inventory-'.$view.'-'.now()->format('Y-m-d').'.csv', [
             'Content-Type' => 'text/csv',
         ]);
     }

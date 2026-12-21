@@ -38,7 +38,7 @@ class SendOrderPaymentSms
             $this->smsService->sendTemplate(
                 'order_payment',
                 $customerPhone,
-                OrderSmsTemplates::replacementsForOrder($order, $payment),
+                OrderSmsTemplates::replacementsForOrder($order, $payment) + ['_order_payment_id' => $payment->id],
                 $order,
                 $event->actor
             );

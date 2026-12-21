@@ -1,19 +1,13 @@
-<div>
+<div class="studio-workspace">
     <flux:main class="p-0">
-        <div class="mb-6">
-            <flux:breadcrumbs>
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-                <flux:breadcrumbs.item>{{ __('Inventory') }}</flux:breadcrumbs.item>
-            </flux:breadcrumbs>
-        </div>
-
-        {{-- Page Header --}}
-        <div class="mb-6">
-            <flux:heading size="xl">{{ __('Stock Overview') }}</flux:heading>
-            <flux:text class="mt-1 text-zinc-600 dark:text-zinc-400">
-                {{ __('Monitor stock levels and manage inventory movements.') }}
-            </flux:text>
-        </div>
+        <x-studio.workspace-header :title="__('Stock Overview')" :subtitle="__('Monitor stock levels and manage inventory movements.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                    <flux:breadcrumbs.item>{{ __('Inventory') }}</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
+        </x-studio.workspace-header>
 
         {{-- Flash Messages --}}
         @if (session('success'))
@@ -28,81 +22,34 @@
             </div>
         @endif
 
-        {{-- Stats Cards --}}
-        <div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <flux:card class="p-4">
-                <div class="flex items-center gap-4">
-                    <div class="flex size-12 items-center justify-center rounded-xl bg-blue-100 dark:bg-blue-900/30">
-                        <x-icon name="inventory_2" class="size-6 text-blue-600 dark:text-blue-400" />
-                    </div>
-                    <div>
-                        <flux:text class="text-sm text-zinc-500 dark:text-zinc-400">Total Items</flux:text>
-                        <flux:heading size="xl">{{ number_format($stats['total_items']) }}</flux:heading>
-                    </div>
-                </div>
-            </flux:card>
-
-            <flux:card class="p-4">
-                <div class="flex items-center gap-4">
-                    <div class="flex size-12 items-center justify-center rounded-xl bg-red-100 dark:bg-red-900/30">
-                        <x-icon name="warning" class="size-6 text-red-600 dark:text-red-400" />
-                    </div>
-                    <div>
-                        <flux:text class="text-sm text-zinc-500 dark:text-zinc-400">Low Stock</flux:text>
-                        <flux:heading size="xl" class="{{ $stats['low_stock_count'] > 0 ? 'text-red-600 dark:text-red-400' : '' }}">
-                            {{ number_format($stats['low_stock_count']) }}
-                        </flux:heading>
-                    </div>
-                </div>
-            </flux:card>
-
-            <flux:card class="p-4">
-                <div class="flex items-center gap-4">
-                    <div class="flex size-12 items-center justify-center rounded-xl bg-green-100 dark:bg-green-900/30">
-                        <x-icon name="archive" class="size-6 text-green-600 dark:text-green-400" />
-                    </div>
-                    <div>
-                        <flux:text class="text-sm text-zinc-500 dark:text-zinc-400">Total On Hand</flux:text>
-                        <flux:heading size="xl">{{ number_format($stats['total_on_hand']) }}</flux:heading>
-                    </div>
-                </div>
-            </flux:card>
-
-            <flux:card class="p-4">
-                <div class="flex items-center gap-4">
-                    <div class="flex size-12 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-900/30">
-                        <x-icon name="refresh" class="size-6 text-amber-600 dark:text-amber-400" />
-                    </div>
-                    <div>
-                        <flux:text class="text-sm text-zinc-500 dark:text-zinc-400">Movements (7d)</flux:text>
-                        <flux:heading size="xl">{{ number_format($stats['recent_movements']) }}</flux:heading>
-                    </div>
-                </div>
-            </flux:card>
-        </div>
+        <x-studio.metrics class="mb-4" aria-label="{{ __('Stock summary') }}">
+            <x-studio.metric :label="__('Active items')" :value="$stats['total_items']" />
+            <x-studio.metric :label="__('Low-stock items')" :value="$stats['low_stock_count']" />
+            <x-studio.metric :label="__('Movements in the last 7 days')" :value="$stats['recent_movements']" />
+        </x-studio.metrics>
 
         {{-- Filters --}}
         <flux:card class="mb-6">
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <flux:input
-                    wire:model.blur.debounce.300ms="search"
+                    wire:model.live.debounce.300ms="search" label="{{ __('Search') }}"
                     placeholder="Search by name or SKU..."
                     icon="magnifying-glass"
                 />
 
-                <flux:select wire:model.blur="categoryFilter">
+                <flux:select wire:model.live="categoryFilter" label="{{ __('Category') }}">
                     <flux:select.option value="">All Categories</flux:select.option>
                     @foreach ($categories as $id => $name)
                         <flux:select.option value="{{ $id }}">{{ $name }}</flux:select.option>
                     @endforeach
                 </flux:select>
 
-                <flux:select wire:model.blur="stockFilter">
+                <flux:select wire:model.live="stockFilter" label="{{ __('Stock level') }}">
                     <flux:select.option value="">All Stock Levels</flux:select.option>
                     <flux:select.option value="low">Low Stock Only</flux:select.option>
                 </flux:select>
 
-                <flux:select wire:model.blur="perPage">
+                <flux:select wire:model.live="perPage" label="{{ __('Rows') }}">
                     <flux:select.option value="15">15 per page</flux:select.option>
                     <flux:select.option value="25">25 per page</flux:select.option>
                     <flux:select.option value="50">50 per page</flux:select.option>
@@ -112,7 +59,7 @@
 
         {{-- Stock Table --}}
         <flux:card>
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto" role="region" tabindex="0" aria-label="{{ __('Stock balances') }}">
                 <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                     <thead>
                         <tr class="text-left text-sm font-semibold text-zinc-900 dark:text-white">
@@ -120,7 +67,7 @@
                             <th class="px-4 py-3">{{ __('Category') }}</th>
                             <th class="px-4 py-3 text-right">{{ __('On Hand') }}</th>
                             <th class="px-4 py-3 text-right">{{ __('Reserved') }}</th>
-                            <th class="px-4 py-3 text-right">{{ __('Reorder Level') }}</th>
+                            <th class="px-4 py-3 text-right">{{ __('Available') }}</th>
                             <th class="px-4 py-3 text-center">{{ __('Status') }}</th>
                             <th class="px-4 py-3 text-right">{{ __('Actions') }}</th>
                         </tr>
@@ -128,32 +75,28 @@
                     <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                         @forelse ($stocks as $item)
                             @php
-                                $stock = $item->stock;
                                 $onHand = $item->physical_on_hand;
                                 $reserved = $item->physicalStocks->sum('qty_reserved');
                                 $isLow = $item->physicalStocks->contains(fn ($row) => $row->qty_on_hand <= $item->reorder_level);
                             @endphp
                             <tr class="text-sm text-zinc-700 dark:text-zinc-300 {{ $isLow ? 'bg-red-50 dark:bg-red-900/10' : '' }}" wire:key="stock-{{ $item->id }}">
                                 <td class="px-4 py-3">
-                                    <div class="flex flex-col">
-                                        <span class="font-medium">{{ $item->name }}</span>
-                                        <code class="text-xs text-zinc-500 dark:text-zinc-400">{{ $item->sku }}</code>
-                                    </div>
+                                    <x-inventory.item-identity :name="$item->name" :sku="$item->sku" />
+                                    <p class="mt-1 text-xs text-zinc-500">{{ $item->branch?->name }}</p>
                                 </td>
                                 <td class="px-4 py-3">
                                     {{ $item->category?->name ?? '-' }}
                                 </td>
                                 <td class="px-4 py-3 text-right">
                                     <span class="font-semibold {{ $isLow ? 'text-red-600 dark:text-red-400' : '' }}">
-                                        {{ number_format($onHand, 0) }}
+                                        <x-inventory.quantity :value="$onHand" :unit="$item->unit" />
                                     </span>
-                                    <span class="text-xs text-zinc-500">{{ $item->unit }}</span>
                                 </td>
                                 <td class="px-4 py-3 text-right">
-                                    {{ number_format($reserved, 0) }}
+                                    <x-inventory.quantity :value="$reserved" :unit="$item->unit" />
                                 </td>
                                 <td class="px-4 py-3 text-right">
-                                    {{ number_format($item->reorder_level, 0) }}
+                                    <x-inventory.quantity :value="$onHand - $reserved" :unit="$item->unit" />
                                 </td>
                                 <td class="px-4 py-3 text-center">
                                     @if ($isLow)
@@ -164,6 +107,9 @@
                                 </td>
                                 <td class="px-4 py-3">
                                     <div class="flex items-center justify-end gap-1">
+                                        @if ($item->variant_mode === 'variants')
+                                            <flux:button size="sm" variant="ghost" :href="route('inventory.items.variations', ['item' => $item, 'section' => 'stock'])" wire:navigate>{{ __('Stock by variation') }}</flux:button>
+                                        @else
                                         @can('inventory.stock.receive')
                                             <flux:button
                                                 size="sm"
@@ -185,6 +131,7 @@
                                                 class="text-amber-600 hover:text-amber-700"
                                             />
                                         @endcan
+                                        @endif
                                     </div>
                                 </td>
                             </tr>

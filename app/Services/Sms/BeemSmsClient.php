@@ -108,7 +108,6 @@ class BeemSmsClient
                 'successful' => $body['successful'] ?? null,
                 'request_id' => $body['request_id'] ?? null,
                 'result' => $isSuccess ? 'sent' : 'failed',
-                'raw_body' => $body,
             ]);
 
             return [
@@ -123,15 +122,14 @@ class BeemSmsClient
             ];
         } catch (\Exception $e) {
             Log::error('Beem SMS API exception', [
-                'message' => $e->getMessage(),
-                'recipients' => $recipients,
+                'exception' => $e::class,
                 'url' => $url,
             ]);
 
             return [
                 'success' => false,
                 'message_id' => null,
-                'raw_response' => ['error' => $e->getMessage(), 'outcome_unknown' => true, 'http_status' => 0],
+                'raw_response' => ['error' => 'SMS provider request interrupted', 'outcome_unknown' => true, 'http_status' => 0],
                 'http_status' => 0,
             ];
         }
@@ -174,7 +172,6 @@ class BeemSmsClient
         return Http::withBasicAuth($this->apiKey, $secret)
             ->withOptions(['verify' => $this->verify])
             ->timeout($this->timeout)
-            ->retry($this->retryTimes, $this->retrySleep, null, false)
             ->post($url, $payload);
     }
 

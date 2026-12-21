@@ -1,166 +1,96 @@
-<flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item href="{{ route('procurement.receiving.index') }}" wire:navigate>{{ __('Receiving') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ $purchaseOrder->po_no }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<flux:main class="studio-workspace space-y-5">
+    <x-studio.workspace-header :title="__('Receive Goods')" :subtitle="__('Confirm delivered quantities and record the receipt against this purchase order.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item :href="route('procurement.receiving.index')" wire:navigate>{{ __('Receiving') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $purchaseOrder->po_no }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    {{-- Flash Messages --}}
-    @if (session('success'))
-        <flux:callout variant="success" icon="check-circle">
-            {{ session('success') }}
-        </flux:callout>
-    @endif
+        <x-slot:status>
+            <flux:badge :color="$purchaseOrder->status->color()">{{ $purchaseOrder->status->label() }}</flux:badge>
+        </x-slot:status>
+
+        <x-slot:meta>
+            <span>{{ $purchaseOrder->po_no }}</span>
+            <span>{{ $purchaseOrder->supplier?->name ?? __('Supplier unrecorded') }}</span>
+            @if ($purchaseOrder->branch)<span>{{ $purchaseOrder->branch->name }}</span>@endif
+        </x-slot:meta>
+    </x-studio.workspace-header>
 
     @if (session('error'))
-        <flux:callout variant="danger" icon="exclamation-circle">
-            {{ session('error') }}
-        </flux:callout>
+        <flux:callout variant="danger" icon="exclamation-circle" role="alert">{{ session('error') }}</flux:callout>
     @endif
 
-    {{-- Header --}}
-    <flux:card>
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-                <div class="flex flex-wrap items-center gap-3">
-                    <flux:heading size="xl">{{ __('Receive Goods') }}: {{ $purchaseOrder->po_no }}</flux:heading>
-                    <flux:badge color="{{ $purchaseOrder->status->color() }}" size="lg">
-                        {{ $purchaseOrder->status->label() }}
-                    </flux:badge>
-                </div>
-                <flux:text class="mt-1">
-                    {{ __('Supplier') }}: <span class="font-medium">{{ $purchaseOrder->supplier?->name ?? 'N/A' }}</span>
-                </flux:text>
+    <form wire:submit="receive" class="studio-panel space-y-4">
+        <div>
+            <h2 class="text-lg font-semibold">{{ __('Items in this delivery') }}</h2>
+            <p class="mt-1 text-sm text-zinc-600 dark:text-zinc-400">{{ __('Check the suggested quantities against the delivery. Enter 0 for any line that did not arrive.') }}</p>
+        </div>
+
+        @foreach (['items', 'qty', 'cost', 'inventory', 'receipt', 'status'] as $key)
+            @error($key)
+                <flux:callout variant="danger" icon="exclamation-circle" role="alert">{{ $message }}</flux:callout>
+            @enderror
+        @endforeach
+
+        <ul class="divide-y divide-zinc-200 dark:divide-zinc-700">
+            @foreach ($purchaseOrder->items as $item)
+                @php
+                    $unit = $item->inventoryItem?->unit;
+                    $warning = $item->selection_warning;
+                @endphp
+                <li wire:key="receiving-line-{{ $item->id }}" class="grid gap-3 border-t border-zinc-200 py-4 dark:border-zinc-700 lg:grid-cols-[1fr_1fr_minmax(14rem,1fr)]" data-receiving-line="{{ $item->id }}">
+                    <x-inventory.item-identity :name="$item->item_name" :variation="$item->variation_description"
+                        :sku="$item->sku ?? $item->inventoryItem?->sku" :warning="$warning" />
+                    <x-inventory.receipt-quantities :item="$item" />
+                    @if ($item->pending_qty > 0 && ! $warning)
+                        <div class="grid min-w-0 grid-cols-2 gap-3">
+                            <flux:input type="number" min="0" :max="$item->pending_qty" step="0.01"
+                                :label="$unit ? __('Receive (:unit)', ['unit' => $unit]) : __('Quantity to receive')"
+                                wire:model.live.blur="receivingItems.{{ $item->id }}.qty_received" />
+                            <x-money-input :label="$unit ? __('Unit cost (:unit)', ['unit' => $unit]) : __('Actual unit cost')" min="0" step="0.01"
+                                wire:model.live.blur="receivingItems.{{ $item->id }}.unit_cost" />
+                            @error('receivingItems.'.$item->id.'.qty_received')
+                                <p class="col-span-2 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                            @enderror
+                            @error('receivingItems.'.$item->id.'.unit_cost')
+                                <p class="col-span-2 text-sm text-red-600 dark:text-red-400">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    @elseif ($item->pending_qty <= 0)
+                        <div><flux:badge color="green">{{ __('Fully Received') }}</flux:badge></div>
+                    @endif
+                </li>
+            @endforeach
+        </ul>
+
+        <flux:textarea wire:model="note" rows="2" label="{{ __('Receipt note (optional)') }}" />
+
+        <div class="flex flex-wrap items-end justify-between gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-700">
+            <div aria-live="polite" class="text-sm">
+                <p class="font-semibold">{{ trans_choice(':count line selected|:count lines selected', $selectedLineCount, ['count' => $selectedLineCount]) }}</p>
+                @if ($selectedLineCount && $partialReceipt)
+                    <p class="text-zinc-600 dark:text-zinc-400">{{ __('This records a partial receipt. Remaining stock stays pending on this purchase order.') }}</p>
+                @endif
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <flux:button variant="ghost" :href="route('procurement.pos.show', $purchaseOrder)" wire:navigate>{{ __('View Purchase Order') }}</flux:button>
+                <flux:button type="submit" variant="primary" :disabled="$selectedLineCount === 0"
+                    wire:loading.attr="disabled" wire:target="receive">
+                    {{ $partialReceipt && $selectedLineCount ? __('Record Partial Receipt') : __('Receive Goods') }}
+                </flux:button>
             </div>
         </div>
-    </flux:card>
-
-    {{-- Receiving Form --}}
-    <form wire:submit="receive">
-        <flux:card>
-            <flux:heading size="lg" class="mb-4">{{ __('Items to Receive') }}</flux:heading>
-
-            @if($errors->any())<flux:callout variant="danger" class="mb-4">{{ $errors->first() }}</flux:callout>@endif
-            <flux:table>
-                <flux:table.columns>
-                    <flux:table.column>{{ __('Item') }}</flux:table.column>
-                    <flux:table.column>{{ __('Ordered') }}</flux:table.column>
-                    <flux:table.column>{{ __('Already Received') }}</flux:table.column>
-                    <flux:table.column>{{ __('Pending') }}</flux:table.column>
-                    <flux:table.column>{{ __('Qty to Receive') }}</flux:table.column>
-                    <flux:table.column>{{ __('Actual Unit Cost') }}</flux:table.column>
-                </flux:table.columns>
-
-                <flux:table.rows>
-                    @foreach ($purchaseOrder->items as $item)
-                        @php
-                            $pendingQty = $item->qty_ordered - $item->qty_received;
-                        @endphp
-                        <flux:table.row wire:key="item-{{ $item->id }}">
-                            <flux:table.cell>
-                                <span class="font-medium">{{ $item->item_name }}</span>
-                                    @if($item->variation_description)<span class="block text-sm text-zinc-600 dark:text-zinc-300">{{ $item->variation_description }}</span>@endif
-                                    @if($item->selection_warning)<span class="block text-sm text-amber-700 dark:text-amber-300">{{ $item->selection_warning }}</span>@endif
-                                @if ($item->inventoryItem)
-                                    <span class="block text-xs text-zinc-500">SKU: {{ $item->sku ?? $item->inventoryItem->sku }}</span>
-                                @endif
-                            </flux:table.cell>
-                            <flux:table.cell>{{ number_format($item->qty_ordered, 2) }}</flux:table.cell>
-                            <flux:table.cell class="text-green-600 dark:text-green-400">
-                                {{ number_format($item->qty_received, 2) }}
-                            </flux:table.cell>
-                            <flux:table.cell class="{{ $pendingQty > 0 ? 'text-amber-600 dark:text-amber-400 font-medium' : '' }}">
-                                {{ number_format($pendingQty, 2) }}
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                @if ($pendingQty > 0)
-                                    <flux:input
-                                        type="number"
-                                        wire:model.live.blur="receivingItems.{{ $item->id }}.qty_received"
-                                        step="0.01"
-                                        min="0"
-                                        max="{{ $pendingQty }}"
-                                        class="w-24"
-                                    />
-                                @else
-                                    <span class="text-green-600 dark:text-green-400">{{ __('Fully Received') }}</span>
-                                @endif
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                @if ($pendingQty > 0)
-                                    <x-money-input
-                                        wire:model.live.blur="receivingItems.{{ $item->id }}.unit_cost"
-                                        step="0.01"
-                                        min="0"
-                                        class="w-28"
-                                    />
-                                @else
-                                    <span class="font-mono text-zinc-500">{{ money_tzs($item->unit_cost) }}</span>
-                                @endif
-                            </flux:table.cell>
-                        </flux:table.row>
-                    @endforeach
-                </flux:table.rows>
-            </flux:table>
-
-            {{-- Total & Note --}}
-            <div class="mt-6 flex flex-col gap-4 border-t border-zinc-200 pt-4 dark:border-zinc-700 sm:flex-row sm:items-end sm:justify-between">
-                <div class="flex-1">
-                    <flux:label for="note">{{ __('Receipt Note (optional)') }}</flux:label>
-                    <flux:textarea id="note" wire:model="note" rows="2" class="max-w-md" placeholder="Notes about this delivery..." />
-                </div>
-                <div class="text-right">
-                    <flux:label>{{ __('Total Qty to Receive') }}</flux:label>
-                    <flux:heading size="lg" class="font-mono text-[var(--tm-accent)]">
-                        {{ number_format($totalToReceive, 2) }}
-                    </flux:heading>
-                </div>
-            </div>
-
-            <div class="mt-6 flex justify-end gap-3">
-                <flux:button type="button" variant="ghost" :href="route('procurement.pos.show', $purchaseOrder)" wire:navigate>
-                    {{ __('Cancel') }}
-                </flux:button>
-                <flux:button type="submit" variant="primary" :disabled="$totalToReceive <= 0">
-                    <x-icon name="local_shipping" class="mr-1 size-4" />
-                    {{ __('Receive Goods') }}
-                </flux:button>
-            </div>
-        </flux:card>
     </form>
 
-    {{-- Previous Receipts --}}
     @if ($purchaseOrder->goodsReceipts->isNotEmpty())
-        <flux:card>
-            <flux:heading size="lg" class="mb-4">{{ __('Previous Receipts') }}</flux:heading>
-
-            <div class="space-y-3">
-                @foreach ($purchaseOrder->goodsReceipts as $grn)
-                    <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-                        <div class="flex items-center justify-between">
-                            <div>
-                                <span class="font-medium">{{ $grn->grn_no }}</span>
-                                <span class="ml-2 text-sm text-zinc-500">
-                                    {{ $grn->received_at->format('M d, Y H:i') }}
-                                </span>
-                            </div>
-                            <flux:badge color="green" size="sm">
-                                {{ $grn->items->sum('qty_received') }} {{ __('units') }}
-                            </flux:badge>
-                        </div>
-                        <div class="mt-2 text-sm text-zinc-500">
-                            {{ __('Received by') }}: {{ $grn->receiver?->name ?? 'N/A' }}
-                        </div>
-                        @include('livewire.partials.procurement-receipt-lines')
-                        @if ($grn->note)
-                            <div class="mt-1 text-sm text-zinc-500">
-                                {{ $grn->note }}
-                            </div>
-                        @endif
-                    </div>
-                @endforeach
-            </div>
-        </flux:card>
+        <section class="studio-panel space-y-3">
+            <h2 class="text-lg font-semibold">{{ __('Previous Receipts') }}</h2>
+            @foreach ($purchaseOrder->goodsReceipts as $grn)
+                @include('livewire.partials.procurement-receipt-lines')
+            @endforeach
+        </section>
     @endif
 </flux:main>

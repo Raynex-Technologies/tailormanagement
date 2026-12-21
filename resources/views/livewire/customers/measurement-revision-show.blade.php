@@ -1,29 +1,47 @@
-<flux:main class="mx-auto max-w-5xl space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item href="{{ route('customers.index') }}" wire:navigate>{{ __('Customers') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item href="{{ route('customers.show', $customer) }}" wire:navigate>{{ $customer->name }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Measurement Revision :revision', ['revision' => $measurementProfile->revision]) }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<flux:main class="studio-workspace mx-auto max-w-5xl space-y-5">
+    @php($wearer = $measurementProfile->wearer?->is_personal ? null : $measurementProfile->wearer)
+    @php($profileUrl = route('customers.show', ['customer' => $customer, 'profile' => $wearer?->id]))
+    <x-studio.workspace-header :title="__('Measurement Revision :revision', ['revision' => $measurementProfile->revision])" :subtitle="__('Review the measurements recorded for this fitting and compare revisions.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item href="{{ route('customers.index') }}" wire:navigate>{{ __('Customers') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item :href="$profileUrl" wire:navigate>{{ $customer->name }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ __('Measurement Revision :revision', ['revision' => $measurementProfile->revision]) }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-            <div class="flex items-center gap-2">
-                <flux:heading size="xl">{{ __('Measurement Revision :revision', ['revision' => $measurementProfile->revision]) }}</flux:heading>
-                @if ($measurementProfile->is_current)
-                    <flux:badge color="green">{{ __('Current') }}</flux:badge>
-                @else
-                    <flux:badge color="zinc">{{ __('Historical') }}</flux:badge>
-                @endif
-            </div>
-            <flux:text class="mt-1 text-zinc-500">{{ $customer->name }} · {{ $customer->code }}</flux:text>
-        </div>
-        <flux:button type="button" variant="ghost" :href="route('customers.show', $customer)" wire:navigate>
-            {{ __('Back to Customer') }}
-        </flux:button>
-    </div>
+        <x-slot:status>
+            @if ($measurementProfile->is_current)
+                <flux:badge color="green">{{ __('Current') }}</flux:badge>
+            @else
+                <flux:badge color="zinc">{{ __('Historical') }}</flux:badge>
+            @endif
+        </x-slot:status>
 
-    <flux:card>
+        <x-slot:meta>
+            <flux:text class="mt-1 [overflow-wrap:anywhere]">{{ __('For :name', ['name' => $wearer?->name ?? $customer->name]) }} · {{ $customer->code }}</flux:text>
+        </x-slot:meta>
+
+        <x-slot:actions>
+            <flux:button type="button" variant="outline" class="studio-hero-secondary" :href="$profileUrl" wire:navigate>
+                {{ __('Back to Customer') }}
+            </flux:button>
+        </x-slot:actions>
+    </x-studio.workspace-header>
+
+    @if ($previousRevision || $nextRevision)
+        <nav class="flex flex-wrap gap-2" aria-label="{{ __('Fitting revisions') }}">
+            @if ($previousRevision)
+                <flux:button size="sm" variant="outline" :href="route('customers.measurements.show', [$customer, $previousRevision])" wire:navigate>{{ __('Previous revision') }}</flux:button>
+            @endif
+            @if ($nextRevision)
+                <flux:button size="sm" variant="outline" :href="route('customers.measurements.show', [$customer, $nextRevision])" wire:navigate>{{ __('Next revision') }}</flux:button>
+            @endif
+        </nav>
+    @endif
+
+    <flux:card class="studio-panel">
         <dl class="grid gap-4 text-sm sm:grid-cols-3">
             <div>
                 <dt class="text-zinc-500">{{ __('Measured on') }}</dt>
@@ -46,7 +64,7 @@
         @endif
     </flux:card>
 
-    <flux:card>
+    <flux:card class="studio-panel">
         <flux:heading size="lg">{{ __('Saved Values') }}</flux:heading>
         <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             @foreach ($measurementProfile->orderedValues() as $value)
@@ -54,7 +72,7 @@
                     <div class="flex items-start justify-between gap-2">
                         <div>
                             <div class="font-medium">{{ $value->field_label_snapshot ?: $value->field?->name ?: __('Archived measurement') }}</div>
-                            <div class="mt-1 font-mono text-xs text-zinc-500">{{ $value->field_code_snapshot ?: $value->field?->code ?: '—' }}</div>
+                            <div class="mt-1 tabular-nums text-xs text-zinc-500">{{ $value->field_code_snapshot ?: $value->field?->code ?: '—' }}</div>
                         </div>
                         @if (! ($value->field?->is_active ?? false))
                             <flux:badge color="zinc" size="sm">{{ __('Archived') }}</flux:badge>

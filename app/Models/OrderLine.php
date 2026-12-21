@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -22,6 +23,8 @@ class OrderLine extends Model
         'order_package_instance_id',
         'order_package_template_item_id',
         'assigned_tailor_id',
+        'customer_wearer_id',
+        'wearer_name_snapshot',
         'sku',
         'item_name',
         'qty',
@@ -70,6 +73,21 @@ class OrderLine extends Model
     public function measurement(): HasOne
     {
         return $this->hasOne(OrderMeasurement::class)->latestOfMany();
+    }
+
+    public function wearer(): BelongsTo
+    {
+        return $this->belongsTo(CustomerWearer::class, 'customer_wearer_id');
+    }
+
+    public function measurementSnapshots(): HasMany
+    {
+        return $this->hasMany(OrderMeasurement::class)->withTrashed();
+    }
+
+    public function earlierWearerMeasurements(): HasMany
+    {
+        return $this->measurementSnapshots()->whereNotNull('wearer_reassigned_at')->latest('wearer_reassigned_at');
     }
 
     public function assignedTailor(): BelongsTo

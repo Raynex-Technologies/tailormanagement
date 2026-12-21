@@ -1,147 +1,43 @@
-<div class="space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('My Tasks') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<div class="studio-workspace space-y-5">
+    <x-studio.workspace-header :title="__('My Tasks')" :subtitle="__('Manage your to-do list, priorities, and task categories.')">
 
-    {{-- Header --}}
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <h1 class="text-2xl font-bold text-zinc-900 dark:text-white">{{ __('My Tasks') }}</h1>
-            <p class="mt-1 text-zinc-500 dark:text-zinc-400">{{ __('Manage your personal to-do list and categories.') }}</p>
-        </div>
-        <div class="flex items-center gap-3">
-            <button
+        <x-slot:actions>
+            <flux:button
                 wire:click="openCategoryModal"
-                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors"
+                variant="outline" class="studio-hero-secondary"
             >
-                <i class="fa-duotone fa-tag size-4"></i>
+                <x-studio.icon name="tag" class="size-4" />
                 {{ __('Categories') }}
-            </button>
+            </flux:button>
             <button
                 wire:click="openModal"
-                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all hover:shadow-lg"
-                style="background: linear-gradient(135deg, #A3E635 0%, #84CC16 100%); color: #1E1F2E;"
+                class="studio-primary"
             >
-                <i class="fa-duotone fa-plus size-4"></i>
+                <x-studio.icon name="add" class="size-4" />
                 {{ __('Add Task') }}
             </button>
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
-    {{-- Stats Cards --}}
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-4 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-            <div class="flex items-center gap-3">
-                <div class="flex items-center justify-center size-10 rounded-xl bg-zinc-100 dark:bg-zinc-800">
-                    <i class="fa-duotone fa-clipboard-list size-5 text-zinc-500"></i>
-                </div>
-                <div>
-                    <p class="text-2xl font-bold text-zinc-900 dark:text-white">{{ $this->stats['total'] }}</p>
-                    <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Total Tasks') }}</p>
-                </div>
-            </div>
-        </div>
-
-        <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-4 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-            <div class="flex items-center gap-3">
-                <div class="flex items-center justify-center size-10 rounded-xl bg-blue-50 dark:bg-blue-900/30">
-                    <i class="fa-duotone fa-clock size-5 text-blue-500"></i>
-                </div>
-                <div>
-                    <p class="text-2xl font-bold text-zinc-900 dark:text-white">{{ $this->stats['pending'] }}</p>
-                    <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Pending') }}</p>
-                </div>
-            </div>
-        </div>
-
-        <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-4 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-            <div class="flex items-center gap-3">
-                <div class="flex items-center justify-center size-10 rounded-xl" style="background: rgba(163, 230, 53, 0.15);">
-                    <i class="fa-duotone fa-circle-check size-5" style="color: #65A30D;"></i>
-                </div>
-                <div>
-                    <p class="text-2xl font-bold text-zinc-900 dark:text-white">{{ $this->stats['completed'] }}</p>
-                    <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Completed') }}</p>
-                </div>
-            </div>
-        </div>
-
-        <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-4 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-            <div class="flex items-center gap-3">
-                <div class="flex items-center justify-center size-10 rounded-xl bg-red-50 dark:bg-red-900/30">
-                    <i class="fa-duotone fa-triangle-exclamation size-5 text-red-500"></i>
-                </div>
-                <div>
-                    <p class="text-2xl font-bold text-zinc-900 dark:text-white">{{ $this->stats['overdue'] }}</p>
-                    <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Overdue') }}</p>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    @if ($this->canAssignTasks)
-        <div wire:poll.15s class="rounded-2xl bg-white dark:bg-zinc-800/50 p-4 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 class="text-base font-semibold text-zinc-900 dark:text-white">{{ __('Assigned Tasks Progress') }}</h2>
-                    <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Track progress updates from your staff.') }}</p>
-                </div>
-                <div class="flex items-center gap-2 text-xs">
-                    <span class="inline-flex items-center gap-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 px-2 py-1 text-zinc-600 dark:text-zinc-300">
-                        <i class="fa-duotone fa-list-check"></i>
-                        {{ $this->assignedTaskStats['total'] }} {{ __('Total') }}
-                    </span>
-                    <span class="inline-flex items-center gap-1 rounded-lg bg-blue-50 dark:bg-blue-900/30 px-2 py-1 text-blue-600 dark:text-blue-400">
-                        <i class="fa-duotone fa-clock"></i>
-                        {{ $this->assignedTaskStats['pending'] }} {{ __('In Progress') }}
-                    </span>
-                    <span class="inline-flex items-center gap-1 rounded-lg bg-lime-100 dark:bg-lime-900/30 px-2 py-1 text-lime-700 dark:text-lime-400">
-                        <i class="fa-duotone fa-circle-check"></i>
-                        {{ $this->assignedTaskStats['completed'] }} {{ __('Completed') }}
-                    </span>
-                </div>
-            </div>
-
-            <div class="mt-4 divide-y divide-zinc-100 dark:divide-zinc-700/50">
-                @forelse ($this->trackedAssignments as $trackedTask)
-                    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
-                        <div class="min-w-0">
-                            <p class="truncate text-sm font-medium text-zinc-900 dark:text-white">{{ $trackedTask->title }}</p>
-                            <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">
-                                {{ __('Assignee') }}: {{ $trackedTask->user?->name ?? __('Unknown') }}
-                                •
-                                @if ($trackedTask->is_done && $trackedTask->done_at)
-                                    {{ __('Completed') }} {{ $trackedTask->done_at->diffForHumans() }}
-                                @else
-                                    {{ __('Updated') }} {{ $trackedTask->updated_at->diffForHumans() }}
-                                @endif
-                            </p>
-                        </div>
-                        <span class="inline-flex items-center rounded-lg px-2 py-1 text-xs font-semibold {{ $trackedTask->is_done ? 'bg-lime-100 text-lime-700 dark:bg-lime-900/30 dark:text-lime-400' : 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400' }}">
-                            {{ $trackedTask->is_done ? __('Completed') : __('In Progress') }}
-                        </span>
-                    </div>
-                @empty
-                    <div class="py-3 text-sm text-zinc-500 dark:text-zinc-400">
-                        {{ __('No assigned tasks yet.') }}
-                    </div>
-                @endforelse
-            </div>
-        </div>
-    @endif
+    <x-studio.metrics :aria-label="__('Task counts')">
+        <x-studio.metric :label="__('Total Tasks')" :value="$this->stats['total']" />
+        <x-studio.metric :label="__('Pending')" :value="$this->stats['pending']" />
+        <x-studio.metric :label="__('Completed')" :value="$this->stats['completed']" />
+        <x-studio.metric :label="__('Overdue')" :value="$this->stats['overdue']" />
+    </x-studio.metrics>
 
     {{-- Filters & Search --}}
-    <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-4 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
+    <div class="studio-panel">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             {{-- Search --}}
             <div class="relative flex-1 max-w-md">
                 <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-                    <i class="fa-duotone fa-magnifying-glass h-4 w-4 text-zinc-400"></i>
+                    <x-studio.icon name="search" class="h-4 w-4 text-zinc-400" />
                 </div>
                 <input
                     type="search"
-                    wire:model.blur="search"
+                    wire:model.live.debounce.400ms="search"
+                    aria-label="{{ __('Search tasks') }}"
                     placeholder="{{ __('Search tasks...') }}"
                     class="block w-full rounded-xl border-0 bg-zinc-100 dark:bg-zinc-800 py-2.5 pl-10 pr-3 text-sm text-zinc-900 dark:text-white ring-1 ring-inset ring-zinc-200 dark:ring-zinc-700 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:bg-white dark:focus:bg-zinc-700 focus:ring-2 focus:ring-lime-400"
                 />
@@ -151,7 +47,8 @@
             <div class="flex flex-wrap items-center gap-3">
                 {{-- Status Filter --}}
                 <select
-                    wire:model.blur="filterStatus"
+                    wire:model.live="filterStatus"
+                    aria-label="{{ __('Task status') }}"
                     class="rounded-xl border-0 bg-zinc-100 dark:bg-zinc-800 py-2 pl-3 pr-8 text-sm text-zinc-900 dark:text-white ring-1 ring-inset ring-zinc-200 dark:ring-zinc-700 focus:ring-2 focus:ring-lime-400"
                 >
                     <option value="all">{{ __('All Status') }}</option>
@@ -161,7 +58,8 @@
 
                 {{-- Category Filter --}}
                 <select
-                    wire:model.blur="filterCategory"
+                    wire:model.live="filterCategory"
+                    aria-label="{{ __('Task category') }}"
                     class="rounded-xl border-0 bg-zinc-100 dark:bg-zinc-800 py-2 pl-3 pr-8 text-sm text-zinc-900 dark:text-white ring-1 ring-inset ring-zinc-200 dark:ring-zinc-700 focus:ring-2 focus:ring-lime-400"
                 >
                     <option value="">{{ __('All Categories') }}</option>
@@ -172,7 +70,8 @@
 
                 {{-- Priority Filter --}}
                 <select
-                    wire:model.blur="filterPriority"
+                    wire:model.live="filterPriority"
+                    aria-label="{{ __('Task priority') }}"
                     class="rounded-xl border-0 bg-zinc-100 dark:bg-zinc-800 py-2 pl-3 pr-8 text-sm text-zinc-900 dark:text-white ring-1 ring-inset ring-zinc-200 dark:ring-zinc-700 focus:ring-2 focus:ring-lime-400"
                 >
                     <option value="">{{ __('All Priorities') }}</option>
@@ -205,7 +104,7 @@
     </div>
 
     {{-- Tasks List --}}
-    <div class="rounded-2xl bg-white dark:bg-zinc-800/50 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50 overflow-hidden">
+    <div class="studio-panel studio-panel-flush overflow-hidden">
         <div class="divide-y divide-zinc-100 dark:divide-zinc-700/50">
             @forelse ($todos as $todo)
                 @php
@@ -214,24 +113,31 @@
                     $isOverdue = $todo->isOverdue();
                 @endphp
                 <div
-                    class="group flex items-start gap-4 p-4 transition-all {{ $todo->is_done ? 'opacity-50 bg-zinc-50 dark:bg-zinc-800/30' : ($isOverdue ? 'bg-red-50/50 dark:bg-red-900/10' : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50') }}"
+                    class="group flex items-start gap-3 px-4 py-3 transition-colors {{ $todo->is_done ? 'bg-zinc-50 dark:bg-zinc-800/30' : ($isOverdue ? 'bg-red-50/50 dark:bg-red-900/10' : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50') }}"
                     wire:key="task-{{ $todo->id }}"
                 >
                     {{-- Checkbox --}}
                     <button
+                        type="button"
                         wire:click="toggleDone({{ $todo->id }})"
-                        class="flex items-center justify-center size-6 shrink-0 rounded-lg border-2 transition-all mt-0.5
+                        wire:loading.attr="disabled"
+                        wire:target="toggleDone({{ $todo->id }})"
+                        aria-label="{{ $todo->is_done ? __('Reopen :task', ['task' => $todo->title]) : __('Complete :task', ['task' => $todo->title]) }}"
+                        class="flex items-center justify-center size-11 shrink-0 rounded-md border transition-all mt-0.5
                             {{ $todo->is_done
-                                ? 'border-lime-500 bg-lime-500 text-white'
-                                : $colors['border'].' hover:border-lime-400' }}"
+                                ? 'border-(--tm-accent) bg-(--tm-accent) text-(--tm-accent-foreground)'
+                                : 'border-(--studio-rule) hover:border-(--tm-accent)' }}"
                     >
                         @if ($todo->is_done)
-                            <i class="fa-duotone fa-check size-4"></i>
+                            <x-studio.icon name="check" class="size-4" />
                         @endif
                     </button>
 
                     {{-- Content --}}
                     <div class="flex-1 min-w-0">
+                        <h3 class="mb-1 text-base font-medium [overflow-wrap:anywhere] {{ $todo->is_done ? 'studio-muted line-through' : '' }}">
+                            {{ $todo->title }}
+                        </h3>
                         <div class="flex items-center gap-2 flex-wrap mb-1">
                             {{-- Priority Badge --}}
                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold {{ $colors['bg'] }} {{ $colors['text'] }}">
@@ -256,6 +162,11 @@
 
                             {{-- Due Time / Countdown --}}
                             @if ($remaining && !$todo->is_done)
+                                @if ($isOverdue)
+                                    <x-studio.status tone="danger">{{ __('Overdue') }}</x-studio.status>
+                                @elseif ($todo->getEffectiveDueAt()?->isToday())
+                                    <x-studio.status tone="warning">{{ __('Due today') }}</x-studio.status>
+                                @endif
                                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium {{ $isOverdue ? 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400' }}"
                                       @if(!$isOverdue && $todo->getRemainingSeconds() && $todo->getRemainingSeconds() < 3600)
                                           x-data="{ 
@@ -274,16 +185,11 @@
                                           x-text="formatTime(remaining)"
                                       @endif
                                 >
-                                    <i class="fa-duotone fa-clock size-3"></i>
+                                    <x-studio.icon name="time" class="size-3" />
                                     {{ $remaining }}
                                 </span>
                             @endif
                         </div>
-
-                        {{-- Title --}}
-                        <h3 class="text-base font-medium {{ $todo->is_done ? 'text-zinc-400 line-through dark:text-zinc-500' : 'text-zinc-900 dark:text-white' }}">
-                            {{ $todo->title }}
-                        </h3>
 
                         {{-- Note --}}
                         @if ($todo->note)
@@ -302,26 +208,32 @@
                     </div>
 
                     {{-- Actions --}}
-                    <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div class="flex flex-col items-center gap-1 sm:flex-row">
                         <button
+                            type="button"
+                            aria-label="{{ __('Edit :task', ['task' => $todo->title]) }}"
+                            title="{{ __('Edit task') }}"
                             wire:click="editTask({{ $todo->id }})"
-                            class="flex items-center justify-center size-8 rounded-lg text-zinc-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all"
+                            class="studio-muted flex size-10 items-center justify-center rounded-lg hover:bg-(--studio-accent-tint)"
                         >
-                            <i class="fa-duotone fa-pen-to-square size-4"></i>
+                            <x-studio.icon name="edit" class="size-4" />
                         </button>
                         <button
+                            type="button"
+                            aria-label="{{ __('Delete :task', ['task' => $todo->title]) }}"
+                            title="{{ __('Delete task') }}"
                             wire:click="deleteTask({{ $todo->id }})"
                             wire:confirm="{{ __('Delete this task?') }}"
                             class="flex items-center justify-center size-8 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
                         >
-                            <i class="fa-duotone fa-trash-can size-4"></i>
+                            <x-studio.icon name="delete" class="size-4" />
                         </button>
                     </div>
                 </div>
             @empty
                 <div class="py-16 text-center">
                     <div class="flex items-center justify-center size-16 rounded-2xl mx-auto mb-4" style="background: rgba(163, 230, 53, 0.1);">
-                        <i class="fa-duotone fa-circle-check size-8" style="color: #84CC16;"></i>
+                        <i class="fa-duotone fa-circle-check size-8" ></i>
                     </div>
                     <h3 class="text-lg font-semibold text-zinc-900 dark:text-white">{{ __('No tasks found') }}</h3>
                     <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
@@ -343,16 +255,67 @@
         @endif
     </div>
 
-    {{-- Add/Edit Task Modal --}}
-    <flux:modal wire:model="showModal" class="max-w-md !rounded-2xl overflow-hidden">
-        <div class="max-h-[80vh] overflow-y-auto pr-1 custom-scrollbar-light" style="scrollbar-gutter: stable;">
-            <div class="space-y-6">
+    @if ($this->canAssignTasks)
+        <div wire:poll.15s class="studio-panel">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
+                    <h2 class="text-base font-semibold text-zinc-900 dark:text-white">{{ __('Assigned Tasks Progress') }}</h2>
+                    <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Track progress updates from your staff.') }}</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <span class="inline-flex items-center gap-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 px-2 py-1 text-zinc-600 dark:text-zinc-300">
+                        <x-studio.icon name="tasks" />
+                        {{ $this->assignedTaskStats['total'] }} {{ __('Total') }}
+                    </span>
+                    <span class="inline-flex items-center gap-1 rounded-lg bg-blue-50 dark:bg-blue-900/30 px-2 py-1 text-blue-600 dark:text-blue-400">
+                        <x-studio.icon name="time" />
+                        {{ $this->assignedTaskStats['pending'] }} {{ __('In Progress') }}
+                    </span>
+                    <span class="inline-flex items-center gap-1 rounded-lg bg-emerald-100 dark:bg-emerald-900/30 px-2 py-1 text-emerald-800 dark:text-emerald-300">
+                        <x-studio.icon name="done" />
+                        {{ $this->assignedTaskStats['completed'] }} {{ __('Completed') }}
+                    </span>
+                </div>
+            </div>
+
+            <div class="mt-4 divide-y divide-zinc-100 dark:divide-zinc-700/50">
+                @forelse ($this->trackedAssignments as $trackedTask)
+                    <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+                        <div class="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
+                            <p class=" text-sm font-medium text-zinc-900 dark:text-white">{{ $trackedTask->title }}</p>
+                            <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                                {{ __('Assignee') }}: {{ $trackedTask->user?->name ?? __('Unknown') }}
+                                •
+                                @if ($trackedTask->is_done && $trackedTask->done_at)
+                                    {{ __('Completed') }} {{ $trackedTask->done_at->diffForHumans() }}
+                                @else
+                                    {{ __('Updated') }} {{ $trackedTask->updated_at->diffForHumans() }}
+                                @endif
+                            </p>
+                        </div>
+                        <span class="inline-flex items-center rounded-lg px-2 py-1 text-xs font-semibold {{ $trackedTask->is_done ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300' : 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400' }}">
+                            {{ $trackedTask->is_done ? __('Completed') : __('In Progress') }}
+                        </span>
+                    </div>
+                @empty
+                    <div class="py-3 text-sm text-zinc-500 dark:text-zinc-400">
+                        {{ __('No assigned tasks yet.') }}
+                    </div>
+                @endforelse
+            </div>
+        </div>
+    @endif
+
+    {{-- Add/Edit Task Modal --}}
+    <flux:modal wire:model="showModal" class="max-w-md !rounded-2xl overflow-hidden p-3! sm:p-4!">
+        <div class="max-h-[80vh] overflow-y-auto pr-1 custom-scrollbar-light" style="scrollbar-gutter: stable;">
+            <div class="space-y-3">
+                <div class="pe-8">
                     <flux:heading size="lg">{{ $editingTaskId ? __('Edit Task') : __('Add New Task') }}</flux:heading>
                     <flux:text class="mt-1">{{ __('Create a task with priority and due time.') }}</flux:text>
                 </div>
 
-                <form wire:submit="saveTask" class="space-y-4">
+                <form wire:submit="saveTask" class="space-y-2.5">
                     {{-- Task Title --}}
                     <flux:field>
                         <flux:label>{{ __('Task Name') }} *</flux:label>
@@ -416,7 +379,7 @@
                     </flux:field>
 
                     {{-- Due Date & Time --}}
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-2 gap-2.5">
                         <flux:field>
                             <flux:label>{{ __('Due Date') }}</flux:label>
                             <flux:input type="date" wire:model="dueDate" />
@@ -435,7 +398,7 @@
                     </flux:field>
 
                     {{-- Actions --}}
-                    <div class="flex justify-end gap-3 pt-2">
+                    <div class="flex justify-end gap-2 pt-1">
                         <flux:button type="button" variant="ghost" wire:click="closeModal">
                             {{ __('Cancel') }}
                         </flux:button>
@@ -504,7 +467,7 @@
                                     wire:confirm="{{ __('Delete this category? Tasks will be uncategorized.') }}"
                                     class="text-zinc-400 hover:text-red-500 transition-colors"
                                 >
-                                    <i class="fa-duotone fa-trash-can size-4"></i>
+                                    <x-studio.icon name="delete" class="size-4" />
                                 </button>
                             </div>
                         @endforeach

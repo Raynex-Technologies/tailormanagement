@@ -23,11 +23,14 @@ use App\Support\DocNumber;
 use App\Support\Livewire\NormalizesMoneyInputs;
 use App\Support\Orders\OrderPackagePresenter;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -38,6 +41,12 @@ class Show extends Component
     use NormalizesMoneyInputs;
 
     public Order $order;
+
+    #[Locked]
+    public ?string $returnUrl = null;
+
+    #[Locked]
+    public bool $returnToCalendar = false;
 
     // Role-based visibility flags
     public bool $canViewFinancials = false;
@@ -130,6 +139,25 @@ class Show extends Component
     {
         $this->authorize('view', $order);
         $this->order = $order;
+        $calendar = request()->query('calendar');
+        $filters = request()->query('orders');
+        if (is_array($calendar) && auth()->user()->can('dashboard.view')) {
+            $validator = Validator::make($calendar, [
+                'date' => ['required', 'date_format:Y-m-d'],
+                'view' => ['required', 'in:daily,weekly,monthly'],
+                'orders' => ['required', 'boolean'],
+                'bookings' => ['required', 'boolean'],
+            ]);
+            if ($validator->passes()) {
+                $this->returnUrl = route('calendar.index', $validator->validated());
+                $this->returnToCalendar = true;
+            }
+        } elseif (is_array($filters)) {
+            $this->returnUrl = route('orders.index', array_filter(
+                Arr::only($filters, ['search', 'statusFilter', 'priorityFilter', 'tailorFilter', 'dateFrom', 'dateTo', 'page', 'perPage']),
+                fn ($value) => is_string($value) && $value !== ''
+            ));
+        }
         $this->initializePermissions();
         $this->loadOrderRelations();
         $this->initializeStorefrontForms();
@@ -145,6 +173,7 @@ class Show extends Component
             'assignedTailor',
             'creator',
             'lines.measurement',
+            'lines.earlierWearerMeasurements',
             'lines.assignedTailor',
             'packageInstances',
             'deliveryNote.deliveredBy',
@@ -186,7 +215,7 @@ class Show extends Component
         $this->canManageMaterials = $user->can('manageMaterials', $this->order);
         $this->canViewPayments = $user->can('viewPayments', $this->order);
         $this->canRecordPayments = ! $orderIsCancelled && $user->can('recordPayments', $this->order);
-        $this->canManageStorefrontOperations = $user->can('storefront.orders.manage');
+        $this->canManageStorefrontOperations = module_enabled('storefront') && $user->can('storefront.orders.manage');
     }
 
     protected function initializeStorefrontForms(): void
@@ -699,35 +728,6 @@ class Show extends Component
     }
 
     /**
-     * Get aggregated materials (fulfilled stock request items) for this order.
-     * This shows what inventory items have been issued to the order.
-     */
-    public function getMaterialsProperty(): \Illuminate\Support\Collection
-    {
-        if (! $this->canViewMaterials) {
-            return collect();
-        }
-
-        return OrderStockRequest::query()
-            ->where('order_id', $this->order->id)
-            ->with(['items.inventoryItem.stock'])
-            ->get()
-            ->flatMap(fn ($request) => $request->items)
-            ->groupBy('inventory_item_id')
-            ->map(function ($items) {
-                $first = $items->first();
-
-                return [
-                    'inventory_item' => $first->inventoryItem,
-                    'qty_requested' => $items->sum('qty_requested'),
-                    'qty_issued' => $items->sum('qty_issued'),
-                    'pending' => $items->sum('qty_requested') - $items->sum('qty_issued'),
-                ];
-            })
-            ->values();
-    }
-
-    /**
      * Get stock requests for this order.
      */
     public function getStockRequestsProperty(): \Illuminate\Support\Collection
@@ -738,14 +738,15 @@ class Show extends Component
 
         return OrderStockRequest::query()
             ->where('order_id', $this->order->id)
-            ->with(['items.inventoryItem', 'requester', 'handler'])
+            ->with(['items.inventoryItem'])
             ->latest()
+            ->limit(3)
             ->get();
     }
 
     protected function authorizeStorefrontOperations(): void
     {
-        abort_unless(auth()->user()?->can('storefront.orders.manage'), 403);
+        abort_unless(module_enabled('storefront') && auth()->user()?->can('storefront.orders.manage'), 403);
     }
 
     protected function allowsOrderDatesFlexibility(): bool
@@ -762,6 +763,25 @@ class Show extends Component
         if ($customerUser) {
             $customerUser->notify($notification);
         }
+    }
+
+    public function revokeCustomerMessageLinks(): void
+    {
+        $this->authorize('view', $this->order);
+        $this->authorize('orders.update');
+        $this->customerMessageLinks()->whereNull('revoked_at')->update(['revoked_at' => now()]);
+        session()->flash('success', __('Customer message links revoked.'));
+    }
+
+    private function customerMessageLinks(): \Illuminate\Database\Eloquent\Builder
+    {
+        return \App\Models\CustomerMessageAction::query()
+            ->where('branch_id', $this->order->branch_id)->where('customer_id', $this->order->customer_id)
+            ->where(function ($query): void {
+                $query->where(fn ($order) => $order->where('subject_id', $this->order->id)->whereIn('action', ['collection', 'directions', 'feedback', 'pay']))
+                    ->orWhere(fn ($invoice) => $invoice->where('action', 'invoice')->whereIn('subject_id', $this->order->invoice()->select('id')->getQuery()))
+                    ->orWhere(fn ($receipt) => $receipt->where('action', 'receipt')->whereIn('subject_id', $this->order->payments()->select('id')->getQuery()));
+            });
     }
 
     public function render()
@@ -792,7 +812,7 @@ class Show extends Component
         $canMarkCompleted = $user->can('markCompleted', $this->order);
         $canCreateDeliveryNote = $user->can('createDeliveryNote', $this->order) && $this->order->canCreateDeliveryNote();
         $canDelete = $user->can('delete', $this->order);
-        $canManageStorefrontOperations = $user->can('storefront.orders.manage');
+        $canManageStorefrontOperations = module_enabled('storefront') && $user->can('storefront.orders.manage');
         $isStorefrontOrder = $this->order->isStorefrontOrder();
         $isTailoringOrder = $this->order->order_type === 'tailoring';
         $orderInvoice = $this->canViewFinancials ? $this->order->invoice : null;
@@ -806,6 +826,11 @@ class Show extends Component
             ->mapWithKeys(fn (array $stage) => [$stage['key'] => $stage['label']]);
 
         return view('livewire.orders.show', [
+            'hasActiveMessageLinks' => $user->can('orders.update') && $this->customerMessageLinks()->whereNull('revoked_at')->where('expires_at', '>', now())->exists(),
+            'messageResponses' => \App\Models\CustomerMessageAction::query()
+                ->where('branch_id', $this->order->branch_id)->where('customer_id', $this->order->customer_id)
+                ->where('subject_id', $this->order->id)->whereIn('action', ['collection', 'feedback'])
+                ->whereNotNull('responded_at')->latest('responded_at')->get()->unique('action'),
             'nextStatuses' => $nextStatuses,
             'tailors' => $tailors,
             'canEdit' => $canEdit,
@@ -834,7 +859,6 @@ class Show extends Component
             'canPrintInvoice' => $canViewInvoice,
             'shipments' => $this->order->shipments()->latest('id')->get(),
             // Materials data for storekeeper
-            'materials' => $this->materials,
             'stockRequests' => $this->stockRequests,
             'allowOrderDatesFlexibility' => $this->allowsOrderDatesFlexibility(),
             'orderPresentation' => app(OrderPackagePresenter::class)->forOrder($this->order),

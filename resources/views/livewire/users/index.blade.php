@@ -10,21 +10,18 @@
     </style>
 
     <flux:main class="p-0">
-        <section class="mb-6 overflow-hidden rounded-2xl p-5 text-white shadow-lg sm:p-6" style="background: linear-gradient(135deg, var(--tm-hero) 0%, color-mix(in srgb, var(--tm-hero) 88%, #ffffff 12%) 100%);" data-theme-hero data-users-workspace-header>
-            <flux:breadcrumbs class="mb-5 text-white/70">
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
-                <flux:breadcrumbs.item class="!text-white">{{ __('Users') }}</flux:breadcrumbs.item>
-            </flux:breadcrumbs>
-            <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                    <flux:heading size="xl" class="!text-white">{{ __('Users') }}</flux:heading>
-                    <p class="mt-1 text-sm text-white/70">{{ __('Manage staff accounts, roles and system access.') }}</p>
-                </div>
+        <x-studio.workspace-header :title="__('Users')" :subtitle="__('Manage staff accounts, roles and system access.')" data-users-workspace-header>
+            <x-slot:meta>
+                {{ __('Branch scope') }} &middot;
+                {{ $isGlobalAdmin ? ($branches->firstWhere('id', $branchFilter)?->name ?? __('All branches')) : (auth()->user()->branch?->name ?? __('No assigned branch')) }}
+            </x-slot:meta>
+
+            <x-slot:actions>
                 @if ($canCreate)
                     <flux:button variant="primary" icon="plus" :href="route('users.create')" wire:navigate>{{ __('New User') }}</flux:button>
                 @endif
-            </div>
-        </section>
+            </x-slot:actions>
+        </x-studio.workspace-header>
 
         @if (session('success'))
             <flux:callout class="mb-4" variant="success" icon="check-circle">{{ session('success') }}</flux:callout>
@@ -84,7 +81,7 @@
         </div>
 
         <flux:card data-user-list>
-            <div class="overflow-x-auto" data-user-desktop-list>
+            <div class="overflow-x-auto" role="region" tabindex="0" aria-label="{{ __('Staff accounts') }}" data-user-desktop-list>
                 <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                     <thead><tr class="text-left text-sm font-semibold text-zinc-900 dark:text-white">
                         <th class="px-4 py-3">{{ __('User') }}</th><th class="px-4 py-3">{{ __('Role') }}</th><th class="px-4 py-3">{{ __('Access Scope') }}</th><th class="px-4 py-3">{{ __('Created') }}</th><th class="px-4 py-3 text-right">{{ __('Actions') }}</th>
@@ -112,7 +109,18 @@
                 @forelse ($users as $user)
                     <article class="py-4 first:pt-0 last:pb-0" wire:key="mobile-user-{{ $user->id }}">
                         <div class="flex items-start gap-3"><span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-sm font-semibold text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-300">{{ $user->initials() }}</span><div class="min-w-0 flex-1"><a href="{{ route('users.show', $user) }}" wire:navigate class="font-semibold text-indigo-600 dark:text-indigo-400">{{ $user->name }}</a><p class="truncate text-sm text-zinc-500">{{ $user->email }}</p></div></div>
-                        <dl class="mt-3 grid grid-cols-2 gap-3 text-sm"><div><dt class="text-xs text-zinc-500">{{ __('Role') }}</dt><dd class="mt-1 font-medium text-zinc-900 dark:text-white">{{ str($user->roles->first()?->name ?? 'Unassigned')->replace('_', ' ')->title() }}</dd></div><div><dt class="text-xs text-zinc-500">{{ __('Access Scope') }}</dt><dd class="mt-1 font-medium text-zinc-900 dark:text-white">{{ $user->branch?->name ?? __('Global') }}</dd></div></dl>
+                        <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
+                            <div class="min-w-0">
+                                <dt class="text-xs text-zinc-500">{{ __('Roles') }}</dt>
+                                <dd class="mt-1 font-medium wrap-anywhere text-zinc-900 dark:text-white">
+                                    {{ $user->roles->map(fn ($role) => str($role->name)->replace('_', ' ')->title())->implode(', ') ?: __('Unassigned') }}
+                                </dd>
+                            </div>
+                            <div class="min-w-0">
+                                <dt class="text-xs text-zinc-500">{{ __('Access scope') }}</dt>
+                                <dd class="mt-1 font-medium wrap-anywhere text-zinc-900 dark:text-white">{{ $user->isGlobalAdmin() ? __('All branches') : ($user->branch?->name ?? __('No assigned branch')) }}</dd>
+                            </div>
+                        </dl>
                         @can('update', $user)<div class="mt-3"><flux:button class="w-full" size="sm" variant="ghost" :href="route('users.edit', $user)" wire:navigate>{{ __('Edit User') }}</flux:button></div>@endcan
                     </article>
                 @empty

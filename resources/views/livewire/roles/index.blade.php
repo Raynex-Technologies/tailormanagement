@@ -1,9 +1,12 @@
 <div>
     <flux:main class="space-y-8">
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-            <flux:breadcrumbs.item>{{ __('Roles & Permissions') }}</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
+        <x-studio.workspace-header :title="__('Roles & Permissions')" :subtitle="__('Role permissions apply across all branches.')">
+            <x-slot:actions>
+                <flux:button variant="primary" icon="plus" :href="route('access-control.roles.create')" wire:navigate>
+                    {{ __('Add Role') }}
+                </flux:button>
+            </x-slot:actions>
+        </x-studio.workspace-header>
 
         @if (session('success'))
             <flux:callout variant="success" icon="check-circle">{{ session('success') }}</flux:callout>
@@ -12,18 +15,6 @@
         @if (session('error'))
             <flux:callout variant="danger" icon="exclamation-circle">{{ session('error') }}</flux:callout>
         @endif
-
-        <flux:card data-theme-hero style="background: linear-gradient(135deg, var(--tm-hero) 0%, color-mix(in srgb, var(--tm-hero) 88%, #ffffff 12%) 100%);">
-            <div class="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                <div class="min-w-0">
-                    <flux:heading size="xl">{{ __('Roles & Permissions') }}</flux:heading>
-                    <flux:text class="mt-1">{{ __('Manage staff roles and control access to system features.') }}</flux:text>
-                </div>
-                <flux:button variant="primary" icon="plus" :href="route('access-control.roles.create')" wire:navigate class="w-full justify-center sm:w-auto">
-                    {{ __('Add Role') }}
-                </flux:button>
-            </div>
-        </flux:card>
 
         <section aria-labelledby="current-roles-heading" data-role-grid>
             <div class="mb-4">

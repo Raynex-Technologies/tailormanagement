@@ -1,19 +1,9 @@
 <flux:main class="space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('Customization Sections') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Customization Sections')" :subtitle="__('Manage dynamic garment customizations shown in the public booking wizard.')" />
 
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle">{{ session('success') }}</flux:callout>
     @endif
-
-    <flux:card>
-        <div>
-            <flux:heading size="xl">{{ __('Customization Sections') }}</flux:heading>
-            <flux:text class="text-zinc-500">{{ __('Manage dynamic garment customizations shown in the public booking wizard.') }}</flux:text>
-        </div>
-    </flux:card>
 
     <x-orders.catalog-navigation active="customization" />
     @if ($categoryId)<flux:button variant="ghost" :href="route('order-catalog.garment-types.show', ['garmentCategory' => $categoryId, 'tab' => 'customization'])" wire:navigate icon="arrow-left">{{ __('Back to Garment Type') }}</flux:button>@endif

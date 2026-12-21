@@ -113,6 +113,47 @@ final class OrderMeasurementSnapshot
             && hash_equals($original, $this->signature($state));
     }
 
+    public function hasSavedSource(array $state): bool
+    {
+        return filled($state['measurement_source_profile_id'] ?? null)
+            || filled($state['measurement_source_lineage'] ?? null)
+            || filled($state['measurement_source_revision'] ?? null)
+            || filled($state['measurement_source_name'] ?? null)
+            || filled($state['measurement_source_measured_at'] ?? null);
+    }
+
+    public function matchesSavedValues(array $draft, OrderMeasurement $saved): bool
+    {
+        $savedState = $this->editorState($saved);
+
+        return $this->filledSignature($draft) === $this->filledSignature($savedState);
+    }
+
+    public function legacyAttributionToken(OrderMeasurement $saved): ?string
+    {
+        if ($saved->customer_wearer_id || filled($saved->wearer_name_snapshot)
+            || empty($saved->measurements) || $this->hasSavedSource($this->editorState($saved))) {
+            return null;
+        }
+
+        return hash('sha256', json_encode([
+            $saved->id,
+            $saved->measurements,
+            $saved->notes,
+            $saved->snapshot_format_version,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    private function filledSignature(array $state): string
+    {
+        $state['measurements'] = array_filter(
+            $state['measurements'] ?? [],
+            fn (array $row): bool => filled($row['value'] ?? null),
+        );
+
+        return $this->signature($state);
+    }
+
     public function signature(array $state): string
     {
         $rows = collect($state['measurements'] ?? [])

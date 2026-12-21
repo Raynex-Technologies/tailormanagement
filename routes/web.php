@@ -3,6 +3,7 @@
 use App\Http\Controllers\Administration\InvoiceTemplatePreviewController;
 use App\Http\Controllers\Media\PrivateImageController;
 use App\Http\Controllers\PosSaleController;
+use App\Http\Controllers\WorkspaceSearchController;
 use App\Http\Controllers\Storefront\AccountController as StorefrontAccountController;
 use App\Http\Controllers\Storefront\CartController as StorefrontCartController;
 use App\Http\Controllers\Storefront\CatalogController as StorefrontCatalogController;
@@ -78,6 +79,12 @@ Route::get('/receipts/{token}', [PosSaleController::class, 'publicShow'])
     ->where('token', '[A-Za-z0-9]{32,80}')
     ->name('receipts.public.show');
 
+Route::get('/message-actions/example', [\App\Http\Controllers\CustomerMessageActionController::class, 'example'])->name('message-actions.example');
+Route::get('/message-actions/{token}', [\App\Http\Controllers\CustomerMessageActionController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:30,1')->name('message-actions.show');
+Route::post('/message-actions/{token}', [\App\Http\Controllers\CustomerMessageActionController::class, 'respond'])
+    ->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:10,1')->name('message-actions.respond');
+
 Route::prefix('shop')
     ->middleware(['module.enabled:storefront', 'storefront.enabled'])
     ->name('storefront.')
@@ -113,9 +120,8 @@ Route::middleware(['auth', 'verified'])
     ->where('path', '.*')
     ->name('media.private.show');
 
-Route::middleware(['auth', 'verified'])
+Route::middleware(['module.enabled:storefront', 'auth', 'verified'])
     ->prefix('account')
-    ->middleware('module.enabled:storefront')
     ->name('storefront.account.')
     ->group(function () {
         Route::get('/', [StorefrontAccountController::class, 'dashboard'])->name('dashboard');
@@ -159,6 +165,9 @@ Route::get('/health', function () {
 |--------------------------------------------------------------------------
 */
 Route::middleware(['auth', 'verified', 'branch.context'])->group(function () {
+    Route::get('/workspace/search', WorkspaceSearchController::class)
+        ->middleware('throttle:120,1,workspace-search')
+        ->name('workspace.search');
     // Dashboard - accessible to all authenticated users
     Route::get('dashboard', \App\Livewire\Dashboard::class)
         ->name('dashboard');
@@ -175,6 +184,7 @@ Route::middleware(['auth', 'verified', 'branch.context'])->group(function () {
         $component->showBookings = $request->boolean('show_bookings', true);
         $component->selectedDate = (string) $request->query('date', now()->toDateString());
         $component->view = (string) $request->query('view', 'weekly');
+        $component->month = $request->string('month')->value();
 
         return response()->json(
             $component->fetchEvents(
@@ -209,7 +219,8 @@ Route::middleware(['auth', 'verified', 'branch.context'])->group(function () {
     // Customers Management
     Route::prefix('customers')->middleware('can:customers.view')->group(function () {
         Route::get('/', \App\Livewire\Customers\Index::class)->name('customers.index');
-        Route::get('/{customer}/measurements/record', \App\Livewire\Customers\MeasurementForm::class)
+        Route::get('/{customer}/measurements/record/{wearerId?}', \App\Livewire\Customers\MeasurementForm::class)
+            ->whereNumber('wearerId')
             ->middleware('can:customers.update')
             ->name('customers.measurements.record');
         Route::get('/{customer}/measurements/{measurementProfile}', \App\Livewire\Customers\MeasurementRevisionShow::class)
@@ -383,7 +394,8 @@ Route::middleware(['auth', 'verified', 'branch.context'])->group(function () {
                 'order.customer',
                 'order.lines',
                 'order.packageInstances',
-                'deliveredBy'
+                'deliveredBy',
+                'branch',
             )]);
         })->middleware('can:delivery_notes.view')->name('delivery-notes.print');
     });

@@ -55,6 +55,10 @@ class Variations extends Component
     {
         $this->itemId = $item;
         app(VariantAdministrationService::class)->inspect($item);
+
+        if (request()->query('section') === 'stock') {
+            $this->section = 'stock';
+        }
     }
 
     public function show(string $section): void
@@ -156,7 +160,7 @@ class Variations extends Component
     public function render()
     {
         $item = app(VariantAdministrationService::class)->inspect($this->itemId);
-        $item->load(['options.values', 'variants.selectedValues.option', 'variants.stockUnit.stock', 'variants.stockUnit.primaryBarcode', 'simpleStockUnit.stock']);
+        $item->load(['branch', 'options.values', 'variants.selectedValues.option', 'variants.stockUnit.stock', 'variants.stockUnit.primaryBarcode', 'simpleStockUnit.stock']);
         $variants = $item->variants;
         $activeVariants = $variants->where('is_active', true);
         $total = $item->variant_mode === 'simple' ? (string) ($item->simpleStockUnit?->stock?->qty_on_hand ?? 0) : (string) $activeVariants->reduce(fn ($sum, $v) => $sum->plus($v->stockUnit?->stock?->qty_on_hand ?? 0), \Brick\Math\BigDecimal::zero());

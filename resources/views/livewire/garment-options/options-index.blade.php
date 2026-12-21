@@ -1,8 +1,8 @@
 <flux:main class="space-y-6">
-    <x-orders.workspace-header :title="__('Garment Customizations')" :subtitle="__('Manage the choices shown when creating catalogue items and customer bookings.')">
+    <x-studio.workspace-header data-orders-workspace-header :title="__('Garment Customizations')" :subtitle="__('Manage the choices shown when creating catalogue items and customer bookings.')">
         <x-slot:breadcrumbs>
             <flux:breadcrumbs class="text-white/70">
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" class="!text-white/70 hover:!text-white" wire:navigate />
                 <flux:breadcrumbs.item :href="route('order-catalog.index')" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Order Catalog') }}</flux:breadcrumbs.item>
                 <flux:breadcrumbs.item class="!text-white">{{ __('Garment Customizations') }}</flux:breadcrumbs.item>
             </flux:breadcrumbs>
@@ -10,7 +10,7 @@
 
         <x-slot:actions>
             <flux:dropdown position="bottom" align="end">
-                <flux:button variant="outline" icon="ellipsis-vertical" class="!border-white/25 !bg-white/10 !text-white hover:!bg-white/20" aria-label="{{ __('Garment customization actions') }}" />
+                <flux:button variant="outline" icon="ellipsis-vertical" class="studio-hero-secondary !border-white/25 !bg-white/10 !text-white hover:!bg-white/20" aria-label="{{ __('Garment customization actions') }}" />
                 <flux:menu class="w-64">
                     <flux:menu.item :href="route('admin.garment-categories.index')" wire:navigate icon="squares-2x2">{{ __('Garment Types') }}</flux:menu.item>
                     <flux:menu.item :href="route('admin.garment-option-groups.index')" wire:navigate icon="adjustments-horizontal">{{ __('Customization Sections') }}</flux:menu.item>
@@ -21,7 +21,7 @@
                 </flux:menu>
             </flux:dropdown>
         </x-slot:actions>
-    </x-orders.workspace-header>
+    </x-studio.workspace-header>
     <x-orders.catalog-navigation active="customization" />
 
     @if ($categoryId)<flux:button variant="ghost" :href="route('order-catalog.garment-types.show', ['garmentCategory' => $categoryId, 'tab' => 'customization'])" wire:navigate icon="arrow-left">{{ __('Back to Garment Type') }}</flux:button>@endif

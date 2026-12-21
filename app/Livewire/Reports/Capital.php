@@ -85,7 +85,7 @@ class Capital extends Component
     public function accountants()
     {
         return User::whereHas('roles', fn ($q) => $q->where('name', 'accountant'))
-            ->where('branch_id', BranchContext::id())
+            ->when(BranchContext::id(), fn ($query, $branchId) => $query->where('branch_id', $branchId))
             ->orderBy('name')
             ->get(['id', 'name']);
     }
@@ -98,8 +98,17 @@ class Capital extends Component
 
     public function setView(string $view): void
     {
+        abort_unless(in_array($view, ['allocations', 'transactions'], true), 404);
+
         $this->view = $view;
         $this->resetPage();
+    }
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['dateFrom', 'dateTo', 'accountantId', 'status'], true)) {
+            $this->resetPage();
+        }
     }
 
     public function resetFilters(): void

@@ -3,8 +3,12 @@
 namespace App\Livewire\Inventory\Transactions;
 
 use App\Enums\InventoryTransactionType;
+use App\Models\GoodsReceipt;
 use App\Models\InventoryItem;
 use App\Models\InventoryTransaction;
+use App\Models\OrderStockRequest;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -19,6 +23,9 @@ class Index extends Component
 
     #[Url]
     public string $search = '';
+
+    #[Url]
+    public string $receipt = '';
 
     #[Url]
     public string $typeFilter = '';
@@ -37,7 +44,7 @@ class Index extends Component
     public function mount(): void
     {
         // Default to last 30 days if no date range set
-        if (empty($this->dateFrom) && empty($this->dateTo)) {
+        if ($this->receipt === '' && empty($this->dateFrom) && empty($this->dateTo)) {
             $this->dateFrom = now()->subDays(30)->format('Y-m-d');
             $this->dateTo = now()->format('Y-m-d');
         }
@@ -68,9 +75,14 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function updatedPerPage(): void
+    {
+        $this->resetPage();
+    }
+
     public function clearFilters(): void
     {
-        $this->reset(['search', 'typeFilter', 'itemFilter']);
+        $this->reset(['search', 'receipt', 'typeFilter', 'itemFilter']);
         $this->dateFrom = now()->subDays(30)->format('Y-m-d');
         $this->dateTo = now()->format('Y-m-d');
         $this->resetPage();
@@ -78,17 +90,26 @@ class Index extends Component
 
     public function render()
     {
-        $transactions = InventoryTransaction::query()
-            ->with(['item', 'creator'])
-            ->when($this->search, fn ($q) => $q->whereHas('item', function ($iq) {
-                $iq->where('name', 'like', "%{$this->search}%")
-                    ->orWhere('sku', 'like', "%{$this->search}%");
-            }))
+        $search = trim($this->search);
+        $baseQuery = InventoryTransaction::query()
+            ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $query) => $query
+                ->whereHas('item', fn (Builder $itemQuery) => $itemQuery->where('name', 'like', "%{$search}%")->orWhere('sku', 'like', "%{$search}%"))
+                ->orWhereHas('stockUnit', fn (Builder $unitQuery) => $unitQuery->where('sku', 'like', "%{$search}%"))))
+            ->when($this->receipt !== '', fn (Builder $query) => $query
+                ->whereHasMorph('reference', [GoodsReceipt::class], fn (Builder $receiptQuery) => $receiptQuery->where('grn_no', $this->receipt)))
             ->when($this->typeFilter, fn ($q) => $q->where('type', $this->typeFilter))
             ->when($this->itemFilter, fn ($q) => $q->where('inventory_item_id', $this->itemFilter))
             ->when($this->dateFrom, fn ($q) => $q->whereDate('created_at', '>=', $this->dateFrom))
             ->when($this->dateTo, fn ($q) => $q->whereDate('created_at', '<=', $this->dateTo))
-            ->orderByDesc('created_at')
+            ->orderByDesc('created_at')->orderByDesc('id');
+
+        $transactions = (clone $baseQuery)->with([
+            'item', 'creator', 'branch', 'stockUnit.variant.selectedValues.option',
+            'reference' => fn (MorphTo $reference) => $reference->morphWith([
+                GoodsReceipt::class => ['purchaseOrder'],
+                OrderStockRequest::class => ['order.lines'],
+            ]),
+        ])
             ->paginate($this->perPage);
 
         $transactionTypes = collect(InventoryTransactionType::cases())
@@ -98,43 +119,17 @@ class Index extends Component
             ->get()
             ->mapWithKeys(fn ($item) => [$item->id => "{$item->sku} - {$item->name}"]);
 
-        // Calculate summary stats for the filtered period
-        $stats = $this->getStats();
+        $movementCounts = $baseQuery->reorder()
+            ->selectRaw('type, COUNT(*) as movement_count')
+            ->groupBy('type')->get()
+            ->mapWithKeys(fn (InventoryTransaction $row) => [$row->type->value => (int) $row->movement_count]);
 
         return view('livewire.inventory.transactions.index', [
             'transactions' => $transactions,
             'transactionTypes' => $transactionTypes,
             'items' => $items,
-            'stats' => $stats,
+            'movementCounts' => $movementCounts,
         ]);
     }
 
-    protected function getStats(): array
-    {
-        $baseQuery = InventoryTransaction::query()
-            ->when($this->itemFilter, fn ($q) => $q->where('inventory_item_id', $this->itemFilter))
-            ->when($this->dateFrom, fn ($q) => $q->whereDate('created_at', '>=', $this->dateFrom))
-            ->when($this->dateTo, fn ($q) => $q->whereDate('created_at', '<=', $this->dateTo));
-
-        $received = (clone $baseQuery)
-            ->where('type', InventoryTransactionType::Receive)
-            ->sum('qty');
-
-        $issued = (clone $baseQuery)
-            ->where('type', InventoryTransactionType::Issue)
-            ->sum('qty');
-
-        $adjusted = (clone $baseQuery)
-            ->where('type', InventoryTransactionType::Adjust)
-            ->sum('qty');
-
-        $totalTransactions = (clone $baseQuery)->count();
-
-        return [
-            'received' => abs($received),
-            'issued' => abs($issued),
-            'adjusted' => $adjusted,
-            'total_transactions' => $totalTransactions,
-        ];
-    }
 }

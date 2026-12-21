@@ -1,24 +1,21 @@
-<flux:main class="space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('Inventory') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Sales') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<flux:main class="studio-workspace space-y-5">
+    <x-studio.workspace-header :title="__('Sales')" :subtitle="__('Review recorded POS sales, collections, and receipts.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item>{{ __('Inventory') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ __('Sales') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-            <flux:heading size="xl">{{ __('Sales') }}</flux:heading>
-            <flux:text class="mt-1 text-zinc-600 dark:text-zinc-400">
-                {{ __('Review POS sales according to your sale visibility permissions.') }}
-            </flux:text>
-        </div>
-
-        @can('pos.sell')
-            <flux:button variant="primary" icon="plus" :href="route('pos.index')" wire:navigate>
-                {{ __('New POS Sale') }}
-            </flux:button>
-        @endcan
-    </div>
+        <x-slot:actions>
+            @can('pos.sell')
+                <flux:button variant="primary" icon="plus" :href="route('pos.index')" wire:navigate>
+                    {{ __('New POS Sale') }}
+                </flux:button>
+            @endcan
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     <div class="grid gap-4 sm:grid-cols-3">
         <flux:card>
@@ -68,7 +65,7 @@
     </flux:card>
 
     <flux:card>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" tabindex="0" role="region" aria-label="{{ __('Sales records') }}">
             <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                 <thead>
                     <tr class="text-left text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">

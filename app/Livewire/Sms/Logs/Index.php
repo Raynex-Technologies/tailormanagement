@@ -30,6 +30,8 @@ class Index extends Component
 
     public ?SmsLog $selectedLog = null;
 
+    public string $beemDeliveryOutcome = '';
+
     public bool $showRetryModal = false;
 
     public bool $showClearLogsModal = false;
@@ -101,8 +103,38 @@ class Index extends Component
 
     public function showDetails(int $logId): void
     {
-        $this->selectedLog = SmsLog::with('reference', 'creator')->find($logId);
+        $this->authorize('sms.logs.view');
+        $this->reset('beemDeliveryOutcome');
+        $this->selectedLog = SmsLog::with('reference', 'creator', 'branch')->find($logId);
         $this->showDetailModal = true;
+    }
+
+    public function recordBeemDelivery(): void
+    {
+        $this->authorize('sms.logs.view');
+        $this->authorize('sms.send');
+        $this->validate(['beemDeliveryOutcome' => 'required|in:delivered,undelivered,expired']);
+        abort_unless($this->selectedLog, 404);
+
+        $this->selectedLog = \Illuminate\Support\Facades\DB::transaction(function (): SmsLog {
+            $log = SmsLog::query()->lockForUpdate()->findOrFail($this->selectedLog->id);
+            if ($log->provider !== 'beem' || blank($log->provider_message_id) || $log->status !== SmsStatus::Sent) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['beemDeliveryOutcome' => __('This log has no unreconciled Beem submission.')]);
+            }
+            $response = json_decode($log->provider_response ?? '{}', true) ?: [];
+            $response['delivery_report'] = [
+                'status' => $this->beemDeliveryOutcome,
+                'recorded_by' => auth()->id(),
+                'recorded_at' => now()->toIso8601String(),
+            ];
+            $log->update([
+                'status' => $this->beemDeliveryOutcome === 'delivered' ? SmsStatus::Delivered : SmsStatus::Failed,
+                'provider_response' => json_encode($response),
+            ]);
+
+            return $log->load('reference', 'creator', 'branch');
+        });
+        $this->reset('beemDeliveryOutcome');
     }
 
     public function closeDetails(): void
@@ -203,7 +235,7 @@ class Index extends Component
     public function render()
     {
         $query = SmsLog::query()
-            ->with(['reference', 'creator'])
+            ->with(['reference', 'creator', 'branch'])
             ->latest();
 
         if (! $this->includeResolvedFailures) {
@@ -214,7 +246,9 @@ class Index extends Component
         if ($this->search) {
             $query->where(function ($q) {
                 $q->where('to', 'like', "%{$this->search}%")
-                    ->orWhere('message', 'like', "%{$this->search}%")
+                    ->orWhere(fn ($query) => $query
+                        ->where(fn ($template) => $template->whereNull('template_code')->orWhere('template_code', '!=', 'booking_verification'))
+                        ->where('message', 'like', "%{$this->search}%"))
                     ->orWhere('provider_message_id', 'like', "%{$this->search}%")
                     ->orWhereHasMorph('reference', [\App\Models\Order::class], function ($orderQuery) {
                         $orderQuery->where('order_no', 'like', "%{$this->search}%");

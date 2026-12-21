@@ -8,7 +8,7 @@
             }
         </style>
     </head>
-    <body class="min-h-screen bg-zinc-50 text-zinc-950 antialiased dark:bg-zinc-950 dark:text-zinc-50">
+    <body class="studio-shell min-h-screen bg-zinc-50 text-zinc-950 antialiased dark:bg-zinc-950 dark:text-zinc-50">
         <main>
             {{ $slot }}
         </main>

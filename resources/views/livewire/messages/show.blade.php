@@ -1,5 +1,5 @@
 <div
-    class="flex flex-col h-[calc(100vh-4rem)]"
+    class="flex h-[calc(100dvh-4rem)] min-w-0 flex-col"
     x-data="{
         init() {
             this.scrollToBottom();
@@ -16,66 +16,46 @@
     }"
     wire:poll.5s="markAsRead"
 >
-    {{-- Header --}}
-    <div class="flex-shrink-0 border-b border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-4 py-3">
-        <div class="mb-3">
+    <x-studio.workspace-header :title="$conversation->getDisplayNameFor(auth()->user())" :subtitle="__('Read and reply to this staff conversation.')" class="shrink-0">
+        <x-slot:breadcrumbs>
             <flux:breadcrumbs>
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
                 <flux:breadcrumbs.item :href="route('messages.index')" wire:navigate>{{ __('Messages') }}</flux:breadcrumbs.item>
                 <flux:breadcrumbs.item>{{ $conversation->getDisplayNameFor(auth()->user()) }}</flux:breadcrumbs.item>
             </flux:breadcrumbs>
-        </div>
+        </x-slot:breadcrumbs>
 
-        <div class="flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <a href="{{ route('messages.index') }}" wire:navigate class="text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200">
-                    <x-icon name="arrow_back" class="size-5" />
-                </a>
-
-                @if($conversation->isGroup())
-                    <div class="size-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white">
-                        <x-icon name="group" class="size-5" />
-                    </div>
-                @else
-                    @php
-                        $otherUser = $this->participants->where('id', '!=', auth()->id())->first();
-                    @endphp
-                    <flux:avatar
-                        :name="$otherUser?->name ?? 'Unknown'"
-                        :initials="$otherUser ? Str::of($otherUser->name)->explode(' ')->take(2)->map(fn ($w) => Str::substr($w, 0, 1))->implode('') : '?'"
-                    />
-                @endif
-
-                <div>
-                    <h1 class="font-semibold text-zinc-900 dark:text-white">
-                        {{ $conversation->getDisplayNameFor(auth()->user()) }}
-                    </h1>
-                    @if($conversation->isGroup())
-                        <button
-                            type="button"
-                            wire:click="$set('showParticipantsModal', true)"
-                            class="text-sm text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400"
-                        >
-                            {{ $this->participants->count() }} participants
-                        </button>
-                    @endif
-                </div>
-            </div>
-
-            @if($conversation->isGroup())
-                <div class="flex items-center gap-2">
-                    <flux:button size="sm" variant="ghost" wire:click="$set('showParticipantsModal', true)">
-                        <x-icon name="group" class="size-4" />
-                    </flux:button>
-                    @can('addParticipants', $conversation)
-                        <flux:button size="sm" variant="ghost" wire:click="openAddParticipantsModal">
-                            <x-icon name="person_add" class="size-4" />
-                        </flux:button>
-                    @endcan
-                </div>
+        <x-slot:leading>
+            @if ($conversation->isGroup())
+                <span class="studio-client-initials" aria-hidden="true"><x-icon name="group" class="size-5" /></span>
+            @else
+                @php($otherUser = $this->participants->where('id', '!=', auth()->id())->first())
+                <flux:avatar
+                    :name="$otherUser?->name ?? 'Unknown'"
+                    :initials="$otherUser ? Str::of($otherUser->name)->explode(' ')->take(2)->map(fn ($w) => Str::substr($w, 0, 1))->implode('') : '?'"
+                />
             @endif
-        </div>
-    </div>
+        </x-slot:leading>
+
+        <x-slot:meta>
+            {{ __('Staff message').' · '.($conversation->branch?->name ?? __('Branch unavailable')) }}
+        </x-slot:meta>
+
+        <x-slot:actions>
+            <flux:button variant="outline" class="studio-hero-secondary" icon="arrow-left" :href="route('messages.index')" wire:navigate :aria-label="__('Back to messages')" />
+
+            @if ($conversation->isGroup())
+                <flux:button variant="outline" class="studio-hero-secondary" wire:click="$set('showParticipantsModal', true)">
+                    {{ trans_choice(':count participant|:count participants', $this->participants->count()) }}
+                </flux:button>
+                @can('addParticipants', $conversation)
+                    <flux:button variant="outline" class="studio-hero-secondary" :aria-label="__('Add participants')" wire:click="openAddParticipantsModal">
+                        <x-icon name="person_add" class="size-4" />
+                    </flux:button>
+                @endcan
+            @endif
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     {{-- Flash Messages --}}
     @if (session('success'))
@@ -89,7 +69,10 @@
     {{-- Messages Container --}}
     <div
         x-ref="messagesContainer"
-        class="flex-1 overflow-y-auto p-4 space-y-4 bg-zinc-50 dark:bg-zinc-900"
+        role="log"
+        aria-label="{{ __('Conversation history') }}"
+        tabindex="0"
+        class="min-h-0 flex-1 space-y-4 overflow-y-auto bg-zinc-50 p-4 dark:bg-zinc-900"
     >
         {{-- Load More Button --}}
         @if($this->hasMoreMessages)
@@ -102,13 +85,13 @@
         @endif
 
         {{-- Messages --}}
-        @forelse($this->messages as $message)
+        @forelse($this->threadMessages as $message)
             @php
                 $isOwn = $message->sender_id === auth()->id();
             @endphp
 
-            <div class="flex {{ $isOwn ? 'justify-end' : 'justify-start' }}">
-                <div class="flex items-end gap-2 max-w-[75%] {{ $isOwn ? 'flex-row-reverse' : '' }}">
+            <div wire:key="conversation-message-{{ $message->id }}" class="flex {{ $isOwn ? 'justify-end' : 'justify-start' }}">
+                <div class="flex max-w-[85%] min-w-0 items-end gap-2 {{ $isOwn ? 'flex-row-reverse' : '' }}">
                     {{-- Avatar (for others) --}}
                     @if(!$isOwn)
                         <flux:avatar
@@ -119,7 +102,7 @@
                         />
                     @endif
 
-                    <div>
+                    <div class="min-w-0">
                         {{-- Sender Name (for group conversations) --}}
                         @if(!$isOwn && $conversation->isGroup())
                             <span class="text-xs text-zinc-500 dark:text-zinc-400 ml-1 mb-0.5 block">
@@ -128,12 +111,16 @@
                         @endif
 
                         {{-- Message Bubble --}}
-                        <div class="rounded-2xl px-4 py-2 {{ $isOwn ? 'bg-indigo-600 text-white rounded-br-sm' : 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white rounded-bl-sm shadow-sm' }}">
-                            <p class="whitespace-pre-wrap break-words">{{ $message->body }}</p>
+                        <div @class([
+                            'rounded-2xl border px-4 py-2 text-zinc-900 dark:text-zinc-50',
+                            'rounded-br-sm border-[color-mix(in_srgb,var(--tm-accent)_28%,transparent)] bg-[color-mix(in_srgb,var(--tm-accent)_14%,transparent)]' => $isOwn,
+                            'rounded-bl-sm border-zinc-200 bg-white dark:border-white/10 dark:bg-zinc-800' => ! $isOwn,
+                        ])>
+                            <p class="whitespace-pre-wrap wrap-anywhere">{{ $message->body }}</p>
                         </div>
 
                         {{-- Timestamp --}}
-                        <span class="text-xs text-zinc-400 dark:text-zinc-500 mt-1 block {{ $isOwn ? 'text-right' : 'text-left' }}">
+                        <span class="mt-1 block text-xs text-zinc-600 dark:text-zinc-300 {{ $isOwn ? 'text-right' : 'text-left' }}">
                             {{ $message->created_at->format('g:i A') }}
                             @if(!$message->created_at->isToday())
                                 · {{ $message->created_at->format('M j') }}
@@ -157,13 +144,17 @@
 
     {{-- Compose Box --}}
     <div class="flex-shrink-0 border-t border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 p-4">
-        <form wire:submit="sendMessage" class="flex items-end gap-3">
-            <div class="flex-1">
+        <form wire:submit="sendMessage" class="flex items-start gap-2 sm:gap-3">
+            <div class="min-w-0 flex-1">
+                <label for="staff-message" class="sr-only">{{ __('Message') }}</label>
                 <textarea
+                    id="staff-message"
                     wire:model="messageBody"
-                    placeholder="Type a message..."
+                    placeholder="{{ __('Type a message…') }}"
                     rows="1"
-                    class="w-full resize-none rounded-xl border-zinc-300 dark:border-zinc-600 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:border-indigo-500 focus:ring-indigo-500"
+                    maxlength="2000"
+                    @error('messageBody') aria-invalid="true" aria-describedby="staff-message-error" @enderror
+                    class="min-h-11 w-full resize-none rounded-xl border-zinc-300 dark:border-zinc-600 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-white placeholder:text-zinc-500 focus:border-[var(--tm-accent)] focus:ring-[var(--tm-accent)]"
                     x-data="{
                         resize() {
                             $el.style.height = 'auto';
@@ -171,22 +162,21 @@
                         }
                     }"
                     x-on:input="resize()"
-                    x-on:keydown.enter.prevent="
-                        if (!$event.shiftKey) {
-                            $wire.sendMessage();
-                        } else {
-                            $el.value += '\n';
-                            resize();
+                    x-on:keydown.enter="
+                        if (!$event.shiftKey && !$event.isComposing) {
+                            $event.preventDefault();
+                            $el.form.requestSubmit();
                         }
                     "
                 ></textarea>
                 @error('messageBody')
-                    <span class="text-red-500 text-sm mt-1">{{ $message }}</span>
+                    <p id="staff-message-error" role="alert" class="mt-1 text-sm text-red-700 dark:text-red-300">{{ $message }}</p>
                 @enderror
             </div>
 
-            <flux:button type="submit" variant="primary" class="flex-shrink-0">
-                <x-icon name="send" class="size-5" />
+            <flux:button type="submit" variant="primary" class="min-h-11 shrink-0" wire:target="sendMessage" wire:loading.attr="disabled">
+                <span wire:loading.remove wire:target="sendMessage">{{ __('Send') }}</span>
+                <span wire:loading wire:target="sendMessage" role="status">{{ __('Sending…') }}</span>
             </flux:button>
         </form>
     </div>

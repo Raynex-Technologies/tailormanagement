@@ -1,28 +1,23 @@
-<div>
+<div class="studio-workspace">
     {{-- Page Header --}}
     <flux:main class="p-0">
-        <div class="mb-6">
-            <flux:breadcrumbs>
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-                <flux:breadcrumbs.item :href="route('inventory.stock')" wire:navigate>{{ __('Inventory') }}</flux:breadcrumbs.item>
-                <flux:breadcrumbs.item>{{ __('Categories') }}</flux:breadcrumbs.item>
-            </flux:breadcrumbs>
-        </div>
+        <x-studio.workspace-header :title="__('Inventory Categories')" :subtitle="__('Organize inventory items into categories for your branch.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                    <flux:breadcrumbs.item :href="route('inventory.stock')" wire:navigate>{{ __('Inventory') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ __('Categories') }}</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
 
-        <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('Inventory Categories') }}</flux:heading>
-                <flux:text class="mt-1 text-zinc-600 dark:text-zinc-400">
-                    {{ __('Manage inventory item categories for your branch.') }}
-                </flux:text>
-            </div>
-
-            @can('inventory.items.manage')
-                <flux:button variant="primary" icon="plus" wire:click="openCreateModal">
-                    {{ __('New Category') }}
-                </flux:button>
-            @endcan
-        </div>
+            <x-slot:actions>
+                @can('inventory.items.manage')
+                    <flux:button variant="primary" icon="plus" wire:click="openCreateModal">
+                        {{ __('New Category') }}
+                    </flux:button>
+                @endcan
+            </x-slot:actions>
+        </x-studio.workspace-header>
 
         {{-- Flash Messages --}}
         @if (session('success'))
@@ -39,16 +34,16 @@
 
         {{-- Search & Filters --}}
         <flux:card class="mb-6">
-            <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
-                <div class="flex-1">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-end">
+                <div class="min-w-0 flex-1">
                     <flux:input
-                        wire:model.blur="search"
-                        placeholder="Search categories..."
+                        wire:model.live.debounce.300ms="search"
+                        label="{{ __('Search') }}" placeholder="Search categories..."
                         icon="magnifying-glass"
                     />
                 </div>
 
-                <flux:select wire:model.blur="perPage" class="w-32">
+                <flux:select wire:model.live="perPage" label="{{ __('Rows') }}" class="w-32">
                     <flux:select.option value="15">15 per page</flux:select.option>
                     <flux:select.option value="25">25 per page</flux:select.option>
                     <flux:select.option value="50">50 per page</flux:select.option>
@@ -58,7 +53,7 @@
 
         {{-- Categories Table --}}
         <flux:card>
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto" role="region" tabindex="0" aria-label="{{ __('Inventory categories') }}">
                 <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                     <thead>
                         <tr class="text-left text-sm font-semibold text-zinc-900 dark:text-white">

@@ -1,31 +1,27 @@
 <div>
     <flux:main class="space-y-8">
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-            <flux:breadcrumbs.item href="{{ route('access-control.roles.index') }}" wire:navigate>{{ __('Roles & Permissions') }}</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>{{ $isEdit ? __('Edit Role') : __('New Role') }}</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
+        <x-studio.workspace-header :title="$isEdit ? __('Edit Role') : __('New Role')" :subtitle="$isEdit ? __('Update this staff role and its system access.') : __('Create a staff role and define its system access.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                    <flux:breadcrumbs.item href="{{ route('access-control.roles.index') }}" wire:navigate>{{ __('Roles & Permissions') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ $isEdit ? __('Edit Role') : __('New Role') }}</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
+
+            <x-slot:meta>
+                @if ($isEdit)
+                    <div class="flex flex-wrap items-center gap-2 text-sm">
+                        <flux:badge>{{ str_replace('_', ' ', $name) }}</flux:badge>
+                        <span>{{ trans_choice(':count permission selected|:count permissions selected', $this->selectedPermissionsCount, ['count' => $this->selectedPermissionsCount]) }}</span>
+                    </div>
+                @endif
+            </x-slot:meta>
+        </x-studio.workspace-header>
 
         @if (session('error'))
             <flux:callout variant="danger" icon="exclamation-circle">{{ session('error') }}</flux:callout>
         @endif
-
-        <flux:card data-theme-hero style="background: linear-gradient(135deg, var(--tm-hero) 0%, color-mix(in srgb, var(--tm-hero) 88%, #ffffff 12%) 100%);">
-            <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div class="min-w-0">
-                    <flux:heading size="xl">{{ $isEdit ? __('Edit Role') : __('New Role') }}</flux:heading>
-                    <flux:text class="mt-1">
-                        {{ $isEdit ? __('Update this staff role and its system access.') : __('Create a staff role and define its system access.') }}
-                    </flux:text>
-                </div>
-                @if ($isEdit)
-                    <div class="flex flex-wrap items-center gap-2 text-sm">
-                        <flux:badge>{{ str_replace('_', ' ', $name) }}</flux:badge>
-                        <span class="text-white/75">{{ trans_choice(':count permission selected|:count permissions selected', $this->selectedPermissionsCount, ['count' => $this->selectedPermissionsCount]) }}</span>
-                    </div>
-                @endif
-            </div>
-        </flux:card>
 
         <form wire:submit="save" class="space-y-8" x-data="{ permissionSearch: '' }">
             <section aria-labelledby="role-information-heading" class="border-b border-zinc-200 pb-8 dark:border-white/10">

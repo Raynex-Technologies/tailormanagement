@@ -1,10 +1,13 @@
 <flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item href="{{ route('expenses.index') }}" wire:navigate>{{ __('Expenses') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ $isEdit ? __('Edit') : __('New') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="$isEdit ? __('Edit Expense') : __('New Expense')" :subtitle="__('Record the expense amount, category, and supporting details.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item href="{{ route('expenses.index') }}" wire:navigate>{{ __('Expenses') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $isEdit ? __('Edit') : __('New') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+    </x-studio.workspace-header>
 
     {{-- Flash Messages --}}
     @if (session('error'))
@@ -49,10 +52,6 @@
         @endif
 
         <flux:card class="mb-6">
-            <flux:heading size="xl" class="mb-6">
-                {{ $isEdit ? __('Edit Expense') : __('New Expense') }}
-            </flux:heading>
-
             <div class="grid gap-6 sm:grid-cols-2">
                 {{-- Expense Date --}}
                 <div>

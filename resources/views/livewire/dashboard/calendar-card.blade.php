@@ -6,12 +6,12 @@
     $upcomingDueOrders = $this->upcomingDueOrders;
 @endphp
 
-<div class="grid gap-4 md:grid-cols-2 md:items-start">
-    <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-4 lg:p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50 flex flex-col">
+<div class="grid gap-4 @min-[38rem]:grid-cols-2 @min-[38rem]:items-start">
+    <div class="studio-panel flex min-w-0 flex-col">
         <div class="flex items-start justify-between gap-2">
             <div>
-                <h2 class="text-base font-semibold text-zinc-900 dark:text-white">{{ __('Calendar') }}</h2>
-                <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('4-week preview') }}</p>
+                <h2 class="text-lg font-semibold text-zinc-900 dark:text-white">{{ __('Calendar') }}</h2>
+                <p class="studio-muted text-xs">{{ __(':count-week preview', ['count' => count($monthData['weeks'])]) }}</p>
             </div>
 
             <div class="flex items-center gap-1">
@@ -37,7 +37,7 @@
 
         <div class="mt-3 flex items-center justify-between">
             <p class="text-sm font-semibold text-zinc-900 dark:text-white">{{ $monthData['month_label'] }}</p>
-            <a href="{{ $calendarBaseUrl }}" wire:navigate class="text-xs font-medium text-lime-600 hover:text-lime-700 dark:text-lime-400 dark:hover:text-lime-300">
+            <a href="{{ $calendarBaseUrl }}" wire:navigate class="studio-link text-xs font-semibold">
                 {{ __('Open full calendar') }}
             </a>
         </div>
@@ -124,14 +124,14 @@
         @endif
     </div>
 
-    <div class="flex flex-col md:self-start">
-        <div class="flex items-center justify-between">
+    <div class="flex min-w-0 flex-col">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
             <div>
                 <h2 class="text-lg font-semibold leading-tight text-zinc-900 dark:text-white">{{ __('Upcoming Due Orders') }}</h2>
             </div>
 
             @if ($upcomingDueOrders['can_view_order_dates'])
-                <a href="{{ route('orders.index') }}" wire:navigate class="text-xs font-semibold text-lime-600 hover:text-lime-700 dark:text-lime-400 dark:hover:text-lime-300">
+                <a href="{{ route('orders.index') }}" wire:navigate class="studio-link text-xs font-semibold">
                     {{ __('View all') }}
                 </a>
             @endif
@@ -155,36 +155,36 @@
                     @php
                         $daysToDue = (int) ($order['days_to_due'] ?? 0);
                         $isOverdue = $daysToDue < 0;
-                        $priorityHoverColors = [
-                            'low' => '#f59e0b',
-                            'normal' => '#10b981',
-                            'high' => '#6366f1',
-                            'urgent' => '#ef4444',
-                        ];
-                        $priorityHoverColor = $priorityHoverColors[$order['priority'] ?? 'normal'] ?? $priorityHoverColors['normal'];
+                        $priority = $order['priority'] ?? 'normal';
                     @endphp
                     <a
                         href="{{ $order['url'] }}"
                         wire:navigate
-                        class="group relative overflow-hidden flex items-center justify-between gap-3 rounded-2xl px-4 py-3 border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900/60 transition-all duration-200 hover:shadow-[0_14px_26px_-16px_rgba(0,0,0,0.5)]"
-                        style="--priority-hover-color: {{ $priorityHoverColor }};"
+                        class="studio-agenda-row"
                     >
                         <div class="flex-1 min-w-0">
-                            <p class="truncate text-[13px] font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+                            <p class="text-sm font-semibold [overflow-wrap:anywhere] text-zinc-900 dark:text-zinc-100">
                                 {{ $order['customer_name'] }}
                             </p>
-                            <p class="truncate text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
+                            <p class="text-xs font-medium [overflow-wrap:anywhere] text-zinc-600 dark:text-zinc-300">
                                 {{ $order['order_no'] ?: $order['title'] }}
                             </p>
                         </div>
 
-                        <div class="text-right shrink-0">
-                            <p class="text-[12px] leading-tight font-bold {{ $isOverdue ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400' }}">
-                                {{ $daysToDue }}{{ __('days') }}
-                            </p>
+                        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                            @if (in_array($priority, ['high', 'urgent'], true))
+                                <x-studio.status :tone="$priority === 'urgent' ? 'danger' : 'warning'">{{ __(ucfirst($priority)) }}</x-studio.status>
+                            @endif
+                            <x-studio.status :tone="$isOverdue ? 'danger' : 'neutral'">
+                                @if ($isOverdue)
+                                    {{ __(':days days overdue', ['days' => abs($daysToDue)]) }}
+                                @elseif ($daysToDue === 0)
+                                    {{ __('Due today') }}
+                                @else
+                                    {{ __('Due in :days d', ['days' => $daysToDue]) }}
+                                @endif
+                            </x-studio.status>
                         </div>
-
-                        <div class="pointer-events-none absolute inset-0 rounded-2xl opacity-0 transition-opacity duration-200 group-hover:opacity-100" style="box-shadow: inset 0 0 0 1px var(--priority-hover-color), inset 0 0 22px -16px var(--priority-hover-color);"></div>
                     </a>
                 @endforeach
             </div>

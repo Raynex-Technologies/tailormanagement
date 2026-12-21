@@ -1,54 +1,88 @@
 @php
-    $priorityValue = $order->priority?->value ?? 'normal';
-    $priorityLabel = $order->priority?->label() ?? ucfirst($priorityValue);
-    $priorityBackground = match ($priorityValue) {
-        'low' => '#fadfc0',
-        'normal' => '#bef0db',
-        'high' => '#d4d3fd',
-        'urgent' => '#f3c5c5',
-        default => '#bef0db',
+    $priority = $order->priority;
+    $priorityTone = match ($priority?->value) {
+        'urgent' => 'danger',
+        'high' => 'warning',
+        default => 'neutral',
     };
+    $paymentTone = auth()->user()->can('viewFinancials', $order)
+        ? match ($order->payment_status) {
+            \App\Enums\PaymentStatus::Unpaid => 'danger',
+            \App\Enums\PaymentStatus::Paid => 'success',
+            \App\Enums\PaymentStatus::Partial => 'warning',
+        }
+        : null;
+    $wearerNames = $order->lines->pluck('wearer_name_snapshot')->filter()->unique();
+    $itemNames = $order->lines->pluck('item_name')->filter()->unique();
+    $nextStage = auth()->user()->can('changeStatus', $order)
+        ? collect($boardStatuses)->first(fn ($stage) => $order->canTransitionTo($stage))
+        : null;
 @endphp
 
-<div
-    class="group cursor-move rounded-xl border border-zinc-200 p-4 shadow-sm transition-shadow hover:shadow-md dark:border-zinc-700"
-    style="background-color: {{ $priorityBackground }};"
+<article
+    class="studio-board-card"
     wire:key="board-order-{{ $order->id }}"
-    draggable="true"
-    @dragstart="startDrag($event, {{ $order->id }}, '{{ $order->status->value }}')"
-    @dragend="endDrag()"
+    data-board-order="{{ $order->id }}"
+    @if ($paymentTone)
+        data-payment-tone="{{ $paymentTone }}"
+    @endif
+    @if ($nextStage)
+        draggable="true"
+        @dragstart="startDrag($event, {{ $order->id }}, '{{ $order->status->value }}')"
+        @dragend="endDrag()"
+    @endif
 >
-    {{-- Header --}}
-    <div class="flex items-start justify-between gap-3">
-        <a href="{{ route('orders.show', $order) }}" class="font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400" wire:navigate>
-            {{ $order->order_no }}
-        </a>
-        <span class="rounded-md bg-white/70 px-2 py-1 text-xs font-semibold uppercase tracking-wide text-zinc-700">
-            {{ $priorityLabel }}
-        </span>
+    <div class="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+        <h3 class="min-w-0 font-semibold [overflow-wrap:anywhere]">{{ $order->customer?->name ?? __('Unknown customer') }}</h3>
+        <x-studio.status :tone="$priorityTone" class="gap-1">
+            @if ($priority?->value === 'urgent')
+                <x-studio.icon name="time" class="size-3.5" />
+            @endif
+            {{ $priority?->label() ?? __('Normal') }}
+        </x-studio.status>
+    </div>
+    <div class="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs">
+        <a href="{{ route('orders.show', $order) }}" class="studio-link font-semibold [overflow-wrap:anywhere]" data-board-order-link wire:navigate>{{ $order->order_no }}</a>
+        @if ($order->customer?->phone)
+            <span class="studio-muted">{{ $order->customer->phone }}</span>
+        @endif
     </div>
 
-    {{-- Customer --}}
-    <div class="mt-2">
-        <p class="font-medium text-zinc-900">{{ $order->customer?->name ?? 'N/A' }}</p>
-        <p class="text-sm text-zinc-700">{{ $order->customer?->phone }}</p>
-    </div>
+    @if ($itemNames->isNotEmpty())
+        <p class="mt-2 text-sm [overflow-wrap:anywhere]">{{ $itemNames->take(2)->implode(', ') }}@if ($itemNames->count() > 2) {{ __('+ :count more', ['count' => $itemNames->count() - 2]) }}@endif</p>
+    @endif
+    @if ($wearerNames->isNotEmpty() && ($wearerNames->count() > 1 || $wearerNames->first() !== $order->customer?->name))
+        <p class="studio-muted mt-1 text-xs [overflow-wrap:anywhere]">{{ __('For :names', ['names' => $wearerNames->implode(', ')]) }}</p>
+    @endif
 
-    {{-- Details --}}
-    <div class="mt-3 flex items-center justify-between text-sm">
-        <div class="flex flex-col">
-            <span class="font-medium text-zinc-800">{{ $order->status->label() }}</span>
-            <span class="text-xs text-zinc-700">{{ $order->payment_status->label() }}</span>
-        </div>
-        <span class="font-mono font-medium text-zinc-900">
-            {{ number_format($order->total, 0) }}
-        </span>
-    </div>
-
-    {{-- Due Date --}}
     @if ($order->due_date)
-        <div class="mt-2 text-xs text-zinc-700">
-            Due: {{ $order->due_date->format('M d, Y') }}
+        <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            <x-studio.icon name="calendar" class="studio-muted size-4" />
+            <time datetime="{{ $order->due_date->toDateString() }}">{{ __('Due :date', ['date' => $order->due_date->format('d M Y')]) }}</time>
+            @if ($order->isOverdue())
+                <x-studio.status tone="danger">{{ __('Overdue') }}</x-studio.status>
+            @endif
         </div>
     @endif
-</div>
+
+    @if ($paymentTone)
+        <div class="studio-board-card-footer">
+            <span class="flex items-center gap-1.5">
+                <x-studio.icon name="payment" class="studio-muted size-4" />
+                <x-studio.status :tone="$paymentTone">{{ $order->payment_status->label() }}</x-studio.status>
+            </span>
+            <span class="text-right font-semibold tabular-nums [overflow-wrap:anywhere]">{{ __('Balance: :amount', ['amount' => money_currency($order->balance_due, $order->currency ?: 'TZS')]) }}</span>
+        </div>
+    @endif
+
+    @if ($nextStage)
+        <flux:button type="button" size="sm" variant="outline" class="mt-3 w-full min-h-11 whitespace-normal"
+            aria-label="{{ __('Move :order to :stage', ['order' => $order->order_no, 'stage' => $nextStage->label()]) }}"
+            x-on:click="moveFromControl($el, {{ $order->id }}, '{{ $nextStage->value }}')"
+            x-bind:disabled="movingOrderId !== null"
+            data-board-move
+        >
+            <span x-text="movingOrderId === {{ $order->id }} ? @js(__('Moving…')) : @js(__('Move to :stage', ['stage' => $nextStage->label()]))">{{ __('Move to :stage', ['stage' => $nextStage->label()]) }}</span>
+        </flux:button>
+    @endif
+</article>

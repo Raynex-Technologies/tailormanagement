@@ -1,12 +1,52 @@
-<flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item href="{{ route('procurement.requests.index') }}" wire:navigate>{{ __('Purchase Requests') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ $purchaseRequest->request_no }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<flux:main class="studio-workspace space-y-5">
+    <x-studio.workspace-header :title="$purchaseRequest->request_no" :subtitle="__('Review requested items, approval status, and purchasing details.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item href="{{ route('procurement.requests.index') }}" wire:navigate>{{ __('Purchase Requests') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $purchaseRequest->request_no }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    {{-- Flash Messages --}}
+        <x-slot:status>
+            <flux:badge color="{{ $purchaseRequest->status->color() }}" size="lg">
+                {{ $purchaseRequest->status->label() }}
+            </flux:badge>
+        </x-slot:status>
+
+        <x-slot:meta>
+            {{ __('Requested by') }}: <span class="font-medium">{{ $purchaseRequest->requester?->name ?? 'N/A' }}</span>
+            <span aria-hidden="true">&middot;</span>
+            {{ $purchaseRequest->created_at->format('M d, Y H:i') }}
+        </x-slot:meta>
+
+        <x-slot:actions>
+            {{-- Storekeeper: Edit (if draft) --}}
+            @can('update', $purchaseRequest)
+                <flux:button size="sm" variant="outline" class="studio-hero-secondary" :href="route('procurement.requests.edit', $purchaseRequest)" wire:navigate>
+                    <x-icon name="edit" class="mr-1 size-4" />
+                    {{ __('Edit') }}
+                </flux:button>
+            @endcan
+
+            {{-- Storekeeper: Submit (if draft) --}}
+            @can('submit', $purchaseRequest)
+                <flux:button size="sm" variant="primary" wire:click="submit" wire:confirm="Are you sure you want to submit this request for review?">
+                    <x-icon name="send" class="mr-1 size-4" />
+                    {{ __('Submit for Review') }}
+                </flux:button>
+            @endcan
+
+            {{-- Accountant: Convert to PO (if approved) --}}
+            @can('convertToPo', $purchaseRequest)
+                <flux:button size="sm" variant="primary" wire:click="openConvertModal">
+                    <x-icon name="shopping_cart" class="mr-1 size-4" />
+                    {{ __('Convert to PO') }}
+                </flux:button>
+            @endcan
+        </x-slot:actions>
+    </x-studio.workspace-header>
+
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle">
             {{ session('success') }}
@@ -18,52 +58,6 @@
             {{ session('error') }}
         </flux:callout>
     @endif
-
-    {{-- Header --}}
-    <flux:card>
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-                <div class="flex items-center gap-3">
-                    <flux:heading size="xl">{{ $purchaseRequest->request_no }}</flux:heading>
-                    <flux:badge color="{{ $purchaseRequest->status->color() }}" size="lg">
-                        {{ $purchaseRequest->status->label() }}
-                    </flux:badge>
-                </div>
-                <flux:text class="mt-1">
-                    {{ __('Requested by') }}: <span class="font-medium">{{ $purchaseRequest->requester?->name ?? 'N/A' }}</span>
-                    <span class="text-zinc-400">â€¢</span>
-                    {{ $purchaseRequest->created_at->format('M d, Y H:i') }}
-                </flux:text>
-            </div>
-
-            {{-- Actions --}}
-            <div class="flex flex-wrap items-center gap-2">
-                {{-- Storekeeper: Edit (if draft) --}}
-                @can('update', $purchaseRequest)
-                    <flux:button size="sm" variant="subtle" :href="route('procurement.requests.edit', $purchaseRequest)" wire:navigate>
-                        <x-icon name="edit" class="mr-1 size-4" />
-                        {{ __('Edit') }}
-                    </flux:button>
-                @endcan
-
-                {{-- Storekeeper: Submit (if draft) --}}
-                @can('submit', $purchaseRequest)
-                    <flux:button size="sm" variant="primary" wire:click="submit" wire:confirm="Are you sure you want to submit this request for review?">
-                        <x-icon name="send" class="mr-1 size-4" />
-                        {{ __('Submit for Review') }}
-                    </flux:button>
-                @endcan
-
-                {{-- Accountant: Convert to PO (if approved) --}}
-                @can('convertToPo', $purchaseRequest)
-                    <flux:button size="sm" variant="primary" wire:click="openConvertModal">
-                        <x-icon name="shopping_cart" class="mr-1 size-4" />
-                        {{ __('Convert to PO') }}
-                    </flux:button>
-                @endcan
-            </div>
-        </div>
-    </flux:card>
 
     {{-- Summary Cards --}}
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -91,7 +85,7 @@
             <flux:card class="text-center">
                 <flux:text class="text-sm text-zinc-500">{{ __('Capital Allocation') }}</flux:text>
                 <flux:heading size="md" class="mt-1">
-                    <a href="{{ route('capital.show', $purchaseRequest->capitalAllocation) }}" class="text-indigo-600 hover:text-indigo-800 dark:text-indigo-400" wire:navigate>
+                    <a href="{{ route('capital.show', $purchaseRequest->capitalAllocation) }}" class="studio-link" wire:navigate>
                         {{ $purchaseRequest->capitalAllocation->allocation_no }}
                     </a>
                 </flux:heading>
@@ -121,7 +115,7 @@
                         @endif
                     </div>
 
-                    <flux:table>
+                    <flux:table tabindex="0" aria-label="{{ __('Purchase request items') }}">
                         <flux:table.columns>
                             <flux:table.column>{{ __('Item') }}</flux:table.column>
                             <flux:table.column>{{ __('Qty') }}</flux:table.column>
@@ -133,16 +127,12 @@
                             @foreach ($purchaseRequest->items as $item)
                                 <flux:table.row>
                                     <flux:table.cell>
-                                        <span class="font-medium">{{ $item->item_name }}</span>
-                                    @if($item->variation_description)<span class="block text-sm text-zinc-600 dark:text-zinc-300">{{ $item->variation_description }}</span>@endif
-                                    @if($item->selection_warning)<span class="block text-sm text-amber-700 dark:text-amber-300">{{ $item->selection_warning }}</span>@endif
-                                        @if ($item->inventoryItem)
-                                            <span class="block text-xs text-zinc-500">SKU: {{ $item->sku ?? $item->inventoryItem->sku }}</span>
-                                        @endif
+                                        <x-inventory.item-identity :name="$item->item_name" :variation="$item->variation_description" :sku="$item->sku ?? $item->inventoryItem?->sku" :warning="$item->selection_warning" />
                                     </flux:table.cell>
                                     <flux:table.cell>
                                         <flux:input
                                             wire:model.blur="reviewedItems.{{ $item->id }}.qty"
+                                            :label="$item->inventoryItem?->unit ? __('Quantity (:unit)', ['unit' => $item->inventoryItem->unit]) : __('Quantity')"
                                             type="number"
                                             step="0.01"
                                             min="0.01"
@@ -199,7 +189,7 @@
                     </div>
                 @else
                     {{-- Read-only View --}}
-                    <flux:table>
+                    <flux:table tabindex="0" aria-label="{{ __('Purchase request items') }}">
                         <flux:table.columns>
                             <flux:table.column>{{ __('Item') }}</flux:table.column>
                             <flux:table.column>{{ __('Qty') }}</flux:table.column>
@@ -211,14 +201,9 @@
                             @foreach ($purchaseRequest->items as $item)
                                 <flux:table.row>
                                     <flux:table.cell>
-                                        <span class="font-medium">{{ $item->item_name }}</span>
-                                    @if($item->variation_description)<span class="block text-sm text-zinc-600 dark:text-zinc-300">{{ $item->variation_description }}</span>@endif
-                                    @if($item->selection_warning)<span class="block text-sm text-amber-700 dark:text-amber-300">{{ $item->selection_warning }}</span>@endif
-                                        @if ($item->inventoryItem)
-                                            <span class="block text-xs text-zinc-500">SKU: {{ $item->sku ?? $item->inventoryItem->sku }}</span>
-                                        @endif
+                                        <x-inventory.item-identity :name="$item->item_name" :variation="$item->variation_description" :sku="$item->sku ?? $item->inventoryItem?->sku" :warning="$item->selection_warning" />
                                     </flux:table.cell>
-                                    <flux:table.cell>{{ number_format($item->qty, 2) }}</flux:table.cell>
+                                    <flux:table.cell><x-inventory.quantity :value="$item->qty" :unit="$item->inventoryItem?->unit" /></flux:table.cell>
                                     <flux:table.cell class="font-mono">{{ money_tzs($item->unit_price_est) }}</flux:table.cell>
                                     <flux:table.cell class="font-mono">{{ money_tzs($item->line_total_est) }}</flux:table.cell>
                                 </flux:table.row>
@@ -270,7 +255,7 @@
             </flux:card>
 
             {{-- Related PO --}}
-            @if ($purchaseRequest->purchaseOrder)
+            @if ($purchaseRequest->purchaseOrder && auth()->user()->can('view', $purchaseRequest->purchaseOrder))
                 <flux:card>
                     <flux:heading size="lg" class="mb-4">{{ __('Purchase Order') }}</flux:heading>
 

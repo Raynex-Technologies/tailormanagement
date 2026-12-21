@@ -1,0 +1,44 @@
+{
+    "database": "tailor2",
+    "branch": "Main Branch",
+    "new_orders": 80,
+    "new_customers": 24,
+    "status_counts": {
+        "completed": 8,
+        "delivered": 16,
+        "cancelled": 8,
+        "ready": 16,
+        "in_progress": 16,
+        "new": 16
+    },
+    "payment_status_counts": {
+        "paid": 40,
+        "unpaid": 24,
+        "partial": 16
+    },
+    "order_payments": 96,
+    "invoices": 80,
+    "order_dates": [
+        "2026-09-21",
+        "2026-12-21"
+    ],
+    "due_dates": [
+        "2026-10-01",
+        "2027-01-21"
+    ],
+    "new_pos_sales": 90,
+    "pos_dates": [
+        "2026-09-21",
+        "2026-12-21"
+    ],
+    "pos_payment_methods": {
+        "cash": 23,
+        "mobile_money": 23,
+        "card": 22,
+        "bank_transfer": 22
+    },
+    "inventory_items": 18,
+    "categories": 6,
+    "preserved_existing_tables": 24,
+    "reconciliation_problems": []
+}

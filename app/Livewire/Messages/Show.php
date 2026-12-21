@@ -34,7 +34,7 @@ class Show extends Component
     {
         $this->authorize('view', $conversation);
 
-        $this->conversation = $conversation->load(['users', 'creator']);
+        $this->conversation = $conversation->load(['users', 'creator', 'branch']);
 
         // Mark conversation as read
         $this->markAsRead();
@@ -46,7 +46,7 @@ class Show extends Component
     }
 
     #[Computed]
-    public function messages(): Collection
+    public function threadMessages(): Collection
     {
         return Message::where('conversation_id', $this->conversation->id)
             ->with('sender')
@@ -100,7 +100,8 @@ class Show extends Component
             $this->messageBody = '';
             $this->dispatch('message-sent');
         } catch (\Exception $e) {
-            $this->addError('messageBody', $e->getMessage());
+            report($e);
+            $this->addError('messageBody', __('Message could not be sent. Your draft is still here. Try again.'));
         }
     }
 

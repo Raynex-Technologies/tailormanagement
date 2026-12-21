@@ -1,10 +1,22 @@
-<flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item href="{{ route('inventory.stock') }}" wire:navigate>{{ __('Inventory') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Suppliers') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<flux:main class="studio-workspace space-y-4">
+    <x-studio.workspace-header :title="__('Suppliers')" :subtitle="__('Manage supplier contacts used for procurement and stock replenishment.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item href="{{ route('inventory.stock') }}" wire:navigate>{{ __('Inventory') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ __('Suppliers') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+
+        <x-slot:actions>
+            @if ($canManage)
+                <flux:button variant="primary" wire:click="openCreateModal">
+                    <x-icon name="add" class="mr-1 size-4" />
+                    {{ __('New Supplier') }}
+                </flux:button>
+            @endif
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     {{-- Flash Messages --}}
     @if (session('success'))
@@ -18,22 +30,6 @@
             {{ session('error') }}
         </flux:callout>
     @endif
-
-    {{-- Header --}}
-    <flux:card>
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('Suppliers') }}</flux:heading>
-                <flux:text class="text-zinc-500">{{ __('Manage supplier contacts used for procurement and stock replenishment.') }}</flux:text>
-            </div>
-            @if ($canManage)
-                <flux:button variant="primary" wire:click="openCreateModal">
-                    <x-icon name="add" class="mr-1 size-4" />
-                    {{ __('New Supplier') }}
-                </flux:button>
-            @endif
-        </div>
-    </flux:card>
 
     {{-- Stats --}}
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -52,7 +48,7 @@
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <flux:input
                 wire:model.live.debounce.300ms="search"
-                placeholder="{{ __('Search name, phone, email, address...') }}"
+                label="{{ __('Search') }}" placeholder="{{ __('Name, phone, email or address') }}"
                 icon="magnifying-glass"
             />
 
@@ -82,7 +78,7 @@
 
     {{-- Suppliers Table --}}
     <flux:card>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" role="region" tabindex="0" aria-label="{{ __('Suppliers') }}">
             <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                 <thead>
                     <tr class="text-left text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">

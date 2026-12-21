@@ -26,6 +26,20 @@ final readonly class TemplateDefinition
         return self::ordered($this->toArray()) === self::ordered($other->toArray());
     }
 
+    public function customerAction(): ?string
+    {
+        $action = collect($this->components)->firstWhere('type', 'CUSTOMER_ACTION')['action'] ?? null;
+
+        return is_string($action) ? $action : null;
+    }
+
+    public function actionVariable(): int
+    {
+        preg_match_all('/\{\{(\d+)\}\}/', (string) data_get($this->components, '0.text', ''), $matches);
+
+        return max([0, ...array_map('intval', $matches[1])]) + 1;
+    }
+
     private static function ordered(array $values): array
     {
         if (! array_is_list($values)) {

@@ -1,39 +1,31 @@
-<flux:main class="space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('Online Bookings') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<flux:main class="studio-workspace space-y-4">
+    <x-studio.workspace-header :title="__('Online Bookings')" :subtitle="__('Review customer booking requests and decide which ones to approve.')">
+
+        <x-slot:status>
+            <flux:badge>{{ trans_choice(':count request|:count requests', $bookings->total(), ['count' => $bookings->total()]) }}</flux:badge>
+        </x-slot:status>
+    </x-studio.workspace-header>
 
     @if (session('success'))
-        <flux:callout variant="success" icon="check-circle">{{ session('success') }}</flux:callout>
+        <flux:callout variant="success" icon="check-circle" role="status">{{ session('success') }}</flux:callout>
     @endif
 
     <flux:card>
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('Online Bookings') }}</flux:heading>
-                <flux:text class="text-zinc-500">{{ __('Review public booking requests before they become production work.') }}</flux:text>
-            </div>
-            <flux:badge color="lime">{{ number_format($bookings->total()) }} {{ __('requests') }}</flux:badge>
-        </div>
-    </flux:card>
-
-    <flux:card>
         <div class="grid gap-4 md:grid-cols-6">
-            <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass" placeholder="{{ __('Search reference, name, phone') }}" class="md:col-span-2" />
-            <flux:select wire:model.live="status">
+            <flux:input wire:model.live.debounce.300ms="search" label="{{ __('Search') }}" icon="magnifying-glass" placeholder="{{ __('Reference, name or phone') }}" class="md:col-span-2" />
+            <flux:select wire:model.live="status" label="{{ __('Request status') }}">
                 <flux:select.option value="">{{ __('All statuses') }}</flux:select.option>
                 @foreach ($statuses as $option)
                     <flux:select.option value="{{ $option }}">{{ str($option)->headline() }}</flux:select.option>
                 @endforeach
             </flux:select>
-            <flux:select wire:model.live="bookingType">
+            <flux:select wire:model.live="bookingType" label="{{ __('Service') }}">
                 <flux:select.option value="">{{ __('All types') }}</flux:select.option>
                 @foreach ($types as $option)
                     <flux:select.option value="{{ $option }}">{{ str($option)->replace('_', ' ')->headline() }}</flux:select.option>
                 @endforeach
             </flux:select>
-            <flux:select wire:model.live="branchId">
+            <flux:select wire:model.live="branchId" label="{{ __('Branch') }}">
                 <flux:select.option value="">{{ __('All branches') }}</flux:select.option>
                 @foreach ($branches as $branch)
                     <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
@@ -47,14 +39,14 @@
     </flux:card>
 
     <flux:card>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" role="region" tabindex="0" aria-label="{{ __('Booking request queue') }}">
             <table class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-700">
                 <thead>
                     <tr class="text-left text-xs font-semibold uppercase tracking-wider text-zinc-500">
                         <th class="px-4 py-3">{{ __('Reference') }}</th>
                         <th class="px-4 py-3">{{ __('Customer') }}</th>
                         <th class="px-4 py-3">{{ __('Type') }}</th>
-                        <th class="px-4 py-3">{{ __('Status') }}</th>
+                        <th class="px-4 py-3">{{ __('Request status') }}</th>
                         <th class="px-4 py-3">{{ __('Appointment') }}</th>
                         <th class="px-4 py-3 text-right">{{ __('Action') }}</th>
                     </tr>
@@ -69,7 +61,14 @@
                             </td>
                             <td class="px-4 py-3">{{ str($booking->booking_type)->replace('_', ' ')->headline() }}</td>
                             <td class="px-4 py-3"><flux:badge size="sm" color="{{ $booking->status === 'declined' ? 'red' : ($booking->status === 'confirmed' ? 'green' : 'amber') }}">{{ str($booking->status)->headline() }}</flux:badge></td>
-                            <td class="px-4 py-3">{{ $booking->appointment?->scheduled_start_at?->format('M j, H:i') ?? '-' }}</td>
+                            <td class="px-4 py-3">
+                                @if ($booking->appointment)
+                                    <p class="mb-1 tabular-nums">{{ $booking->appointment->scheduled_start_at->format('d M, H:i') }}</p>
+                                    <x-studio.status :tone="$booking->appointment->status_tone">{{ __(str($booking->appointment->status)->headline()->toString()) }}</x-studio.status>
+                                @else
+                                    &mdash;
+                                @endif
+                            </td>
                             <td class="px-4 py-3 text-right">
                                 <flux:button size="xs" variant="ghost" wire:click="selectBooking({{ $booking->id }})">{{ __('View') }}</flux:button>
                             </td>
@@ -88,7 +87,7 @@
     <flux:modal wire:model="showDetailsModal" class="max-w-5xl">
         @if ($selectedBooking)
             <div wire:key="online-booking-details-{{ $selectedBooking->id }}" class="space-y-5">
-                <div class="flex items-start justify-between gap-4">
+                <div class="flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <flux:heading size="lg">{{ $selectedBooking->booking_number }}</flux:heading>
                         <flux:text>{{ str($selectedBooking->booking_type)->replace('_', ' ')->headline() }} · {{ $selectedBooking->created_at->format('M j, Y H:i') }}</flux:text>
@@ -111,7 +110,24 @@
                         <div class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">
                             <div>{{ $selectedBooking->appointment?->type?->name ?? '-' }}</div>
                             <div>{{ $selectedBooking->appointment?->scheduled_start_at?->format('M j, Y H:i') ?? '-' }}</div>
-                            <div>{{ $selectedBooking->appointment?->status ? str($selectedBooking->appointment->status)->headline() : '-' }}</div>
+                            @if ($selectedBooking->appointment)
+                                <div>{{ $selectedBooking->branch?->name ?? __('Global') }} &middot; {{ \App\Services\Appointments\AppointmentAvailabilityService::DEFAULT_TIMEZONE }}</div>
+                                <div class="mt-2"><x-studio.status :tone="$selectedBooking->appointment->status_tone">{{ __(str($selectedBooking->appointment->status)->headline()->toString()) }}</x-studio.status></div>
+                                @can('view', $selectedBooking->appointment)
+                                    <a class="studio-link mt-2 inline-block" wire:navigate href="{{ route('admin.appointments.index', [
+                                        'appointment' => $selectedBooking->appointment->id,
+                                        'date' => $selectedBooking->appointment->scheduled_start_at->toDateString(),
+                                        'from' => 'bookings',
+                                        'booking' => $selectedBooking->id,
+                                        'search' => $search,
+                                        'status' => $status,
+                                        'bookingType' => $bookingType,
+                                        'branchId' => $branchId,
+                                        'urgentOnly' => $urgentOnly ? 1 : null,
+                                        'page' => $bookings->currentPage(),
+                                    ]) }}">{{ __('Open Appointment') }}</a>
+                                @endcan
+                            @endif
                         </div>
                     </div>
                     <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
@@ -146,7 +162,7 @@
 
                 @if ($selectedBooking->notes || $selectedBooking->payload)
                     <div class="rounded-lg bg-zinc-50 p-4 text-sm dark:bg-zinc-800/60">
-                        <div class="font-semibold">{{ __('Notes and flow data') }}</div>
+                        <div class="font-semibold">{{ __('Customer notes') }}</div>
                         <p class="mt-2 whitespace-pre-line text-zinc-600 dark:text-zinc-300">{{ $selectedBooking->notes ?: '-' }}</p>
                     </div>
                 @endif
@@ -154,16 +170,16 @@
                 @can('online-bookings.review')
                     <form wire:submit="updateStatus" class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
                         <div class="grid gap-4 md:grid-cols-3">
-                            <flux:select wire:model="targetStatus">
+                            <flux:select wire:model="targetStatus" label="{{ __('Booking request status') }}">
                                 @foreach ($statuses as $option)
                                     <flux:select.option value="{{ $option }}">{{ str($option)->headline() }}</flux:select.option>
                                 @endforeach
                             </flux:select>
-                            <flux:input wire:model="reviewNote" placeholder="{{ __('Review note or decline reason') }}" class="md:col-span-2" />
+                            <flux:input wire:model="reviewNote" label="{{ __('Review note') }}" placeholder="{{ __('Review note or decline reason') }}" class="md:col-span-2" />
                         </div>
                         <div class="mt-4 flex justify-end gap-2">
                             <flux:button type="button" variant="ghost" wire:click="closeDetails">{{ __('Close') }}</flux:button>
-                            <flux:button type="submit" variant="primary">{{ __('Update Status') }}</flux:button>
+                            <flux:button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="updateStatus">{{ __('Update Request Status') }}</flux:button>
                         </div>
                     </form>
                 @endcan

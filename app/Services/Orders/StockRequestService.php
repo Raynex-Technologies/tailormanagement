@@ -44,6 +44,7 @@ class StockRequestService
 
         // Validate each item
         $branchId = $order->branch_id;
+        $seenItems = [];
         foreach ($items as $index => $item) {
             if (empty($item['inventory_item_id'])) {
                 throw ValidationException::withMessages([
@@ -64,6 +65,13 @@ class StockRequestService
                     "items.{$index}.inventory_item_id" => 'Invalid inventory item or item belongs to different branch.',
                 ]);
             }
+
+            if (isset($seenItems[$inventoryItem->id])) {
+                throw ValidationException::withMessages([
+                    "items.{$index}.inventory_item_id" => __('This item already has a line on this request. Use a separate request for another variation.'),
+                ]);
+            }
+            $seenItems[$inventoryItem->id] = true;
         }
 
         return DB::transaction(function () use ($order, $items, $note, $actor, $branchId) {

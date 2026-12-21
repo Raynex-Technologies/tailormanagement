@@ -4,6 +4,7 @@ namespace App\Services\WhatsApp;
 
 use App\Contracts\WhatsAppProvider;
 use App\Data\WhatsApp\TemplateDefinition;
+use App\Models\CustomerMessageAction;
 use App\Models\WhatsappIntegration;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -56,15 +57,36 @@ class TwilioWhatsAppProvider implements WhatsAppProvider
 
     public function createTemplate(WhatsappIntegration $integration, TemplateDefinition $definition): array
     {
-        if (count($definition->components) !== 1 || ($definition->components[0]['type'] ?? '') !== 'BODY' || ! in_array($definition->category, ['UTILITY', 'MARKETING'], true)) {
-            return $this->failure('unsupported_template', 'Twilio submission currently supports Utility and Marketing text bodies only.');
+        $types = array_column($definition->components, 'type');
+        $action = $definition->customerAction();
+        if (($types !== ['BODY'] && ($types !== ['BODY', 'CUSTOMER_ACTION'] || ! isset(CustomerMessageAction::LABELS[$action])))
+            || ! in_array($definition->category, ['UTILITY', 'MARKETING'], true)) {
+            return $this->failure('unsupported_template', 'Choose a Utility or Marketing body with an optional customer action.');
         }
         $body = $definition->components[0];
+        $content = ['twilio/text' => ['body' => $body['text']]];
+        $variables = $body['examples'] ?? [];
+        if ($action) {
+            $position = $definition->actionVariable();
+            $exampleUrl = rtrim(config('app.url'), '/').route('message-actions.example', [], false);
+            if (! str_starts_with($exampleUrl, 'https://')) {
+                return $this->failure('action_https_required', 'Configure the public HTTPS application URL before submitting a customer action.');
+            }
+            $variables[$position] = 'example';
+            $content = ['twilio/call-to-action' => [
+                'body' => $body['text'],
+                'actions' => [[
+                    'type' => 'URL',
+                    'title' => CustomerMessageAction::buttonLabel($action, $definition->language),
+                    'url' => substr($exampleUrl, 0, -strlen('example')).'{{'.$position.'}}',
+                ]],
+            ]];
+        }
 
         return $this->request($integration, 'POST', $this->contentUrl(), [
             'friendly_name' => $definition->name, 'language' => $definition->language,
-            'variables' => (object) ($body['examples'] ?? []),
-            'types' => ['twilio/text' => ['body' => $body['text']]],
+            'variables' => (object) $variables,
+            'types' => $content,
         ]);
     }
 
@@ -140,7 +162,8 @@ class TwilioWhatsAppProvider implements WhatsAppProvider
             // Never blindly repeat a POST after a timeout or 5xx: it may have been accepted.
             return $this->failure((string) ($response->json('code') ?: 'twilio_api_error'),
                 $response->status() === 401 ? 'Twilio rejected the account credentials.' : 'Twilio rejected the request. Review the error code in Twilio before retrying.',
-                $response->status() === 429, in_array($response->status(), [401, 403], true)) + ['outcome_unknown' => $response->serverError()];
+                $response->status() === 429, in_array($response->status(), [401, 403], true))
+                + ['outcome_unknown' => $response->serverError() || $response->status() === 408];
         } catch (ConnectionException) {
             return $this->failure('request_outcome_unknown', 'Twilio could not be reached or the response timed out. Check Twilio logs before retrying.') + ['outcome_unknown' => true];
         }

@@ -15,7 +15,22 @@ class Appointment extends Model
         'pending_approval',
         'confirmed',
         'reschedule_requested',
+        'rescheduled',
     ];
+
+    public const REVIEW_STATUSES = ['requested', 'pending_approval'];
+
+    public const SCHEDULED_STATUSES = ['confirmed', 'reschedule_requested', 'rescheduled'];
+
+    public function getStatusToneAttribute(): string
+    {
+        return match ($this->status) {
+            'confirmed', 'rescheduled', 'completed' => 'success',
+            'requested', 'pending_approval', 'reschedule_requested' => 'warning',
+            'cancelled', 'declined', 'no_show' => 'danger',
+            default => 'neutral',
+        };
+    }
 
     protected $fillable = [
         'appointment_number',

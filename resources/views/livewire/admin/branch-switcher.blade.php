@@ -1,27 +1,30 @@
-<div class="px-3 py-3">
-    <div class="relative">
-        <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-white/45">
-            <i class="fa-duotone fa-code-branch size-4"></i>
+<div @if ($branches->count() > 1) class="studio-sidebar-footer" data-sidebar-branch-switcher @endif>
+    @if ($branches->count() > 1)
+        <div class="studio-branch-field">
+            <label for="sidebar-active-branch" class="studio-branch-label">{{ __('Active branch') }}</label>
+            <div class="relative">
+                <x-studio.icon name="branch" class="studio-branch-icon size-4" />
+                <select
+                    id="sidebar-active-branch"
+                    wire:model.live="selectedBranchId"
+                    class="studio-branch-select w-full appearance-none py-2 pl-8 pr-7 text-sm font-medium"
+                >
+                    @foreach ($branches as $branch)
+                        <option value="{{ $branch->id }}">{{ $branch->name }}</option>
+                    @endforeach
+                </select>
+                <x-studio.icon name="down" class="studio-branch-chevron size-3" />
+            </div>
         </div>
-
-        <select
-            wire:model.live="selectedBranchId"
-            @disabled($branches->isEmpty())
-            aria-label="{{ __('Active branch') }}"
-            class="w-full appearance-none rounded-xl border-0 py-2.5 pl-10 pr-10 text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-lime-400 disabled:cursor-not-allowed disabled:opacity-70"
-            style="background: rgba(255, 255, 255, 0.06); color: white;"
-        >
-            @forelse ($branches as $branch)
-                <option value="{{ $branch->id }}" style="background: #1E1F2E;">
-                    {{ $branch->name }}@if ($branch->code) ({{ $branch->code }}) @endif
-                </option>
-            @empty
-                <option value="" style="background: #1E1F2E;">{{ __('No active branches available') }}</option>
-            @endforelse
-        </select>
-
-        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-white/45">
-            <i class="fa-duotone fa-chevron-down text-xs"></i>
-        </div>
-    </div>
+        <x-studio.navigation-tooltip :label="__('Show branch switcher')">
+            <button
+                type="button"
+                class="studio-branch-rail studio-shell-action"
+                aria-label="{{ __('Show branch switcher') }}"
+                @click="desktopSidebarCollapsed = false; $nextTick(() => document.getElementById('sidebar-active-branch').focus())"
+            >
+                <x-studio.icon name="branch" class="size-5" />
+            </button>
+        </x-studio.navigation-tooltip>
+    @endif
 </div>

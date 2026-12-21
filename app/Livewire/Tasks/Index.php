@@ -470,8 +470,8 @@ class Index extends Component
                 break;
             case 'time':
                 $query->orderBy('is_done', 'asc')
-                    ->orderByRaw('CASE WHEN due_at IS NULL THEN 1 ELSE 0 END')
-                    ->orderBy('due_at', 'asc')
+                    ->orderByRaw('CASE WHEN COALESCE(due_at, due_on) IS NULL THEN 1 ELSE 0 END')
+                    ->orderByDue()
                     ->orderBy('created_at', 'desc');
                 break;
             default: // created

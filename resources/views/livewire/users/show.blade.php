@@ -1,18 +1,21 @@
 <flux:main class="p-0">
-    <section class="mb-6 overflow-hidden rounded-2xl p-5 text-white shadow-lg sm:p-6" style="background: linear-gradient(135deg, var(--tm-hero) 0%, color-mix(in srgb, var(--tm-hero) 88%, #ffffff 12%) 100%);" data-theme-hero data-user-detail-header>
-        <flux:breadcrumbs class="mb-5 text-white/70">
-            <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
-            <flux:breadcrumbs.item :href="route('users.index')" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Users') }}</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item class="!text-white">{{ $user->name }}</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-        <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-            <div class="flex items-center gap-4">
-                <span class="flex size-14 shrink-0 items-center justify-center rounded-full bg-white/15 text-lg font-bold text-white ring-1 ring-white/20">{{ $user->initials() }}</span>
-                <div class="min-w-0"><flux:heading size="xl" class="!text-white">{{ $user->name }}</flux:heading><p class="mt-1 truncate text-sm text-white/70">{{ $user->email }}</p></div>
-            </div>
+    <x-studio.workspace-header :title="$user->name" :subtitle="__('Review this staff account\'s details, access, and recent activity.')" data-user-detail-header>
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item :href="route('users.index')" wire:navigate>{{ __('Users') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $user->name }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+
+        <x-slot:meta>
+            {{ $user->email }}
+        </x-slot:meta>
+
+        <x-slot:actions>
             @if ($canEdit)<flux:button variant="primary" icon="pencil-square" :href="route('users.edit', $user)" wire:navigate>{{ __('Edit User') }}</flux:button>@endif
-        </div>
-    </section>
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     @if (session('success'))<flux:callout class="mb-4" variant="success" icon="check-circle">{{ session('success') }}</flux:callout>@endif
 

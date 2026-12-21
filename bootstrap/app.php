@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsureStorefrontCheckoutEnabled;
 use App\Http\Middleware\EnsureStorefrontEnabled;
 use App\Http\Middleware\SetBranchContext;
 use App\Http\Middleware\SyncGuestCart;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'storefront.checkout' => EnsureStorefrontCheckoutEnabled::class,
             'storefront.cart.sync' => SyncGuestCart::class,
         ]);
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, EnsureModuleEnabled::class);
 
         // Apply throttling to web routes
         $middleware->web(append: [

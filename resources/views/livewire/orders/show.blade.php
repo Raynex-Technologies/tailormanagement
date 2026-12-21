@@ -1,11 +1,11 @@
-<div>
+<div class="studio-workspace studio-order-detail">
     <flux:main class="p-0">
         {{-- Flash Messages --}}
         @if (session('success'))
-            <div class="mb-4 rounded-2xl p-4 border border-green-200 dark:border-green-800/50 bg-green-50 dark:bg-green-900/20">
+            <div class="mb-4 rounded-2xl p-4 border border-green-200 dark:border-green-800/50 bg-green-50 dark:bg-green-900/20" role="status">
                 <div class="flex items-center gap-3">
                     <div class="flex items-center justify-center size-10 rounded-xl bg-green-100 dark:bg-green-900/50 shrink-0">
-                        <i class="fa-duotone fa-circle-check size-5 text-green-500"></i>
+                        <x-studio.icon name="done" class="size-5 text-green-500" />
                     </div>
                     <p class="font-medium text-green-700 dark:text-green-300">{{ session('success') }}</p>
                 </div>
@@ -23,230 +23,151 @@
             </div>
         @endif
 
-        {{-- Order Header Card --}}
-        <div class="relative mb-6 overflow-hidden rounded-2xl border border-zinc-700/30 p-5 text-white shadow-lg sm:p-6" style="background: linear-gradient(135deg, var(--tm-hero) 0%, color-mix(in srgb, var(--tm-hero) 88%, #ffffff 12%) 100%);" data-theme-hero data-orders-workspace-header>
-            <flux:breadcrumbs class="relative z-10 mb-5 text-white/70">
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
-                <flux:breadcrumbs.item :href="route('orders.index')" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Orders') }}</flux:breadcrumbs.item>
-                <flux:breadcrumbs.item class="!text-white">{{ $order->order_no }}</flux:breadcrumbs.item>
-            </flux:breadcrumbs>
+        <x-studio.workspace-header :title="__('Order :order', ['order' => $order->order_no])" data-orders-workspace-header :subtitle="__('Review garments, due dates, and production progress for this order.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                    <flux:breadcrumbs.item :href="$returnUrl ?? route('orders.index')" wire:navigate>{{ $returnToCalendar ? __('Back to Calendar') : __('Orders') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ $order->order_no }}</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
 
-            {{-- Subtle sewing pattern overlay --}}
-            <svg class="absolute inset-0 w-full h-full pointer-events-none opacity-[0.03]" xmlns="http://www.w3.org/2000/svg">
-                <defs>
-                    <pattern id="sewing-pattern" x="0" y="0" width="60" height="60" patternUnits="userSpaceOnUse">
-                        {{-- Scissors --}}
-                        <path d="M15 10 C12 8, 8 8, 8 12 C8 16, 12 16, 15 14 L20 18 L15 22 C12 20, 8 20, 8 24 C8 28, 12 28, 15 26 L22 20 L28 20" stroke="white" fill="none" stroke-width="0.8"/>
-                        {{-- Thread spool --}}
-                        <rect x="42" y="8" width="10" height="14" rx="2" stroke="white" fill="none" stroke-width="0.6"/>
-                        <line x1="44" y1="11" x2="50" y2="11" stroke="white" stroke-width="0.4"/>
-                        <line x1="44" y1="14" x2="50" y2="14" stroke="white" stroke-width="0.4"/>
-                        <line x1="44" y1="17" x2="50" y2="17" stroke="white" stroke-width="0.4"/>
-                        {{-- Needle with thread --}}
-                        <line x1="10" y1="42" x2="30" y2="52" stroke="white" stroke-width="0.6" stroke-dasharray="2,3"/>
-                        <ellipse cx="8" cy="41" rx="2" ry="3" stroke="white" fill="none" stroke-width="0.6"/>
-                        {{-- Button --}}
-                        <circle cx="48" cy="44" r="6" stroke="white" fill="none" stroke-width="0.6"/>
-                        <circle cx="46" cy="42" r="0.8" fill="white"/>
-                        <circle cx="50" cy="42" r="0.8" fill="white"/>
-                        <circle cx="46" cy="46" r="0.8" fill="white"/>
-                        <circle cx="50" cy="46" r="0.8" fill="white"/>
-                    </pattern>
-                </defs>
-                <rect width="100%" height="100%" fill="url(#sewing-pattern)" />
-            </svg>
+            <x-slot:corner>
+                <span
+                    class="studio-order-status-icon"
+                    role="img"
+                    aria-label="{{ __('Order status: :status', ['status' => $order->status->label()]) }}"
+                    title="{{ $order->status->label() }}"
+                    data-order-stage="{{ $order->status->value }}"
+                >
+                    <x-studio.icon :name="$order->status->icon()" class="size-8" />
+                </span>
+            </x-slot:corner>
 
-            <div class="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                    <div class="flex items-center gap-3 flex-wrap">
-                        <h1 class="text-2xl font-semibold tracking-tight text-white">{{ __('Order :order', ['order' => $order->order_no]) }}</h1>
-                        <flux:badge color="{{ $order->status->color() }}" size="lg">
-                            {{ $order->status->label() }}
-                        </flux:badge>
-                        @if ($order->isOverdue())
-                            <flux:badge color="red" size="lg">Overdue</flux:badge>
-                        @endif
-                    </div>
-                    <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/75">
-                        <span><i class="fa-duotone fa-user mr-1.5 text-white/50" aria-hidden="true"></i>{{ $order->customer?->name ?? __('Unknown customer') }}</span>
-                        <span><i class="fa-duotone fa-calendar mr-1.5 text-white/50" aria-hidden="true"></i>{{ __('Due :date', ['date' => $order->due_date?->format('M d, Y') ?? __('N/A')]) }}</span>
-                        @if ($canViewFinancials)
-                            <span><i class="fa-duotone fa-wallet mr-1.5 text-white/50" aria-hidden="true"></i>{{ __('Payment: :status', ['status' => $order->computed_payment_status->label()]) }}</span>
-                        @endif
-                    </div>
-                    @if ($order->assignedTailor || $tailorDisplay !== 'Unassigned')
-                        <p class="mt-1.5 text-sm text-white/50">
-                            <i class="fa-duotone fa-user-tag size-3.5 text-white/40 mr-1"></i>
-                            Tailor: <span class="text-white/70">{{ $tailorDisplay }}</span>
-                        </p>
+            @if ($order->isOverdue() || in_array($order->priority?->value, ['urgent', 'high'], true))
+                <x-slot:status>
+                    @if ($order->isOverdue())
+                        <x-studio.status tone="danger">{{ __('Overdue') }}</x-studio.status>
                     @endif
-                </div>
-
-                {{-- Primary actions + 3-dot menu --}}
-                <div class="grid w-full gap-2 sm:w-auto sm:grid-flow-col sm:auto-cols-max sm:items-center">
-                    {{-- Change Status --}}
-                    @if ($canChangeStatus && $nextStatuses->isNotEmpty())
-                        <flux:button size="sm" class="w-full sm:w-auto" wire:click="openStatusModal">
-                            <i class="fa-duotone fa-arrow-rotate-right size-3.5 mr-1"></i>
-                            Change Status
-                        </flux:button>
+                    @if (in_array($order->priority?->value, ['urgent', 'high'], true))
+                        <x-studio.status :tone="$order->priority->value === 'urgent' ? 'danger' : 'warning'" class="gap-1">
+                            @if ($order->priority->value === 'urgent')
+                                <x-studio.icon name="time" class="size-3.5" />
+                            @endif
+                            {{ $order->priority->label() }}
+                        </x-studio.status>
                     @endif
+                </x-slot:status>
+            @endif
 
-                    {{-- Assign Tailor --}}
-                    @if ($showAssignTailorButton)
-                        <flux:button size="sm" variant="subtle" class="w-full sm:w-auto" wire:click="openAssignTailorModal">
-                            <x-icon name="person" class="mr-1 size-4" />
-                            Assign Tailor
-                        </flux:button>
-                    @endif
+            <x-slot:actions>
+                {{-- Create Delivery Note --}}
+                @if ($canCreateDeliveryNote)
+                    <flux:button size="sm" variant="primary" wire:click="openDeliveryNoteModal">
+                        <x-studio.icon name="delivery" class="size-3.5 mr-1" />
+                        Create Delivery Note
+                    </flux:button>
+                @endif
 
-                    {{-- Create Delivery Note --}}
-                    @if ($canCreateDeliveryNote)
-                        <flux:button size="sm" variant="subtle" class="w-full sm:w-auto" wire:click="openDeliveryNoteModal">
-                            <i class="fa-duotone fa-truck size-3.5 mr-1"></i>
-                            Create Delivery Note
-                        </flux:button>
-                    @endif
+                {{-- Mark Completed --}}
+                @if ($canMarkCompleted && $order->status === \App\Enums\OrderStatus::Delivered)
+                    <flux:button size="sm" variant="primary" wire:click="markCompleted" wire:confirm="Are you sure you want to mark this order as completed?">
+                        <x-icon name="check" class="mr-1 size-4" />
+                        Mark Completed
+                    </flux:button>
+                @endif
 
-                    {{-- Mark Completed --}}
-                    @if ($canMarkCompleted && $order->status === \App\Enums\OrderStatus::Delivered)
-                        <flux:button size="sm" variant="primary" class="w-full sm:w-auto" wire:click="markCompleted" wire:confirm="Are you sure you want to mark this order as completed?">
-                            <x-icon name="check" class="mr-1 size-4" />
-                            Mark Completed
-                        </flux:button>
-                    @endif
+                {{-- Order actions --}}
+                @if ($canEdit || $canDelete || $showAssignTailorButton || ($canChangeStatus && !in_array($order->status, [\App\Enums\OrderStatus::Completed, \App\Enums\OrderStatus::Cancelled])))
+                    <flux:dropdown position="bottom" align="end">
+                        <button type="button" class="studio-hero-icon-button inline-flex size-9 items-center justify-center rounded-lg" aria-label="{{ __('More order actions') }}" title="{{ __('More order actions') }}">
+                            <x-studio.icon name="more" class="size-4" />
+                        </button>
 
-                    {{-- 3-dot menu for Edit / Cancel / Delete --}}
-                    @if ($canEdit || $canDelete || ($canChangeStatus && !in_array($order->status, [\App\Enums\OrderStatus::Completed, \App\Enums\OrderStatus::Cancelled])))
-                        <flux:dropdown position="bottom" align="end">
-                            <button type="button" class="flex h-9 w-full items-center justify-center rounded-lg bg-white/10 text-white/70 transition-colors hover:bg-white/20 hover:text-white sm:size-8" aria-label="{{ __('More order actions') }}">
-                                <i class="fa-duotone fa-ellipsis-vertical size-4"></i>
-                            </button>
+                        <flux:menu data-order-actions-menu>
+                            @if ($canChangeStatus && $nextStatuses->isNotEmpty())
+                                <flux:menu.item wire:click="openStatusModal">
+                                    <x-slot:icon><x-studio.icon name="refresh" class="me-2 size-5" data-flux-menu-item-icon /></x-slot:icon>
+                                    {{ __('Change Status') }}
+                                </flux:menu.item>
+                            @endif
 
-                            <flux:menu>
-                                @if ($canEdit)
-                                    <flux:menu.item :href="route('orders.edit', $order)" wire:navigate>
-                                        <i class="fa-duotone fa-pen-to-square text-sm text-zinc-400 mr-2"></i>
-                                        Edit Order
-                                    </flux:menu.item>
-                                @endif
+                            @if ($showAssignTailorButton)
+                                <flux:menu.item wire:click="openAssignTailorModal">
+                                    <x-slot:icon><x-studio.icon name="user-add-01" class="me-2 size-5" data-flux-menu-item-icon /></x-slot:icon>
+                                    {{ __('Assign Tailor') }}
+                                </flux:menu.item>
+                            @endif
 
-                                @if ($canChangeStatus && !in_array($order->status, [\App\Enums\OrderStatus::Completed, \App\Enums\OrderStatus::Cancelled]))
-                                    <flux:menu.item wire:click="cancelOrder" wire:confirm="Are you sure you want to cancel this order?">
-                                        <i class="fa-duotone fa-ban text-sm text-amber-500 mr-2"></i>
-                                        Cancel Order
-                                    </flux:menu.item>
-                                @endif
+                            @if ($canEdit)
+                                <flux:menu.item :href="route('orders.edit', $order)" wire:navigate>
+                                    <x-slot:icon><x-studio.icon name="edit" class="me-2 size-5" data-flux-menu-item-icon /></x-slot:icon>
+                                    Edit Order
+                                </flux:menu.item>
+                            @endif
 
-                                @if ($canDelete)
-                                    <flux:menu.separator />
-                                    <flux:menu.item
-                                        wire:click="deleteOrder"
-                                        wire:confirm="Delete this order? This will soft-delete the order and related records, and return issued inventory."
-                                        class="text-red-600 dark:text-red-400"
-                                    >
-                                        <i class="fa-duotone fa-trash text-sm mr-2"></i>
-                                        Delete Order
-                                    </flux:menu.item>
-                                @endif
-                            </flux:menu>
-                        </flux:dropdown>
-                    @endif
-                </div>
-            </div>
-        </div>
+                            @if ($canChangeStatus && !in_array($order->status, [\App\Enums\OrderStatus::Completed, \App\Enums\OrderStatus::Cancelled]))
+                                <flux:menu.item wire:click="cancelOrder" wire:confirm="Are you sure you want to cancel this order?">
+                                    <x-slot:icon><x-studio.icon name="calendar-x" class="me-2 size-5" data-flux-menu-item-icon /></x-slot:icon>
+                                    Cancel Order
+                                </flux:menu.item>
+                            @endif
+
+                            @if ($canDelete)
+                                <flux:menu.separator />
+                                <flux:menu.item
+                                    wire:click="deleteOrder"
+                                    wire:confirm="Delete this order? This will soft-delete the order and related records, and return issued inventory."
+                                    variant="danger"
+                                    data-order-delete
+                                >
+                                    <x-slot:icon><x-studio.icon name="delete" class="me-2 size-5" data-flux-menu-item-icon /></x-slot:icon>
+                                    Delete Order
+                                </flux:menu.item>
+                            @endif
+                        </flux:menu>
+                    </flux:dropdown>
+                @endif
+            </x-slot:actions>
+        </x-studio.workspace-header>
 
         {{-- Financial Summary Cards --}}
-        @if ($canViewFinancials)
-            <div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {{-- Total Amount --}}
-                <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-                    <div class="flex items-center justify-center size-11 rounded-xl bg-indigo-50 dark:bg-indigo-900/30">
-                        <i class="fa-duotone fa-coins size-5 text-indigo-500"></i>
-                    </div>
-                    <div class="mt-3">
-                        <p class="text-2xl font-bold tracking-tight font-mono text-indigo-600 dark:text-indigo-400">{{ number_format($order->total, 0) }}</p>
-                        <p class="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">Total Amount</p>
-                    </div>
-                </div>
-
-                {{-- Paid Amount --}}
-                <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-                    <div class="flex items-center justify-center size-11 rounded-xl bg-emerald-50 dark:bg-emerald-900/30">
-                        <i class="fa-duotone fa-circle-check size-5 text-emerald-500"></i>
-                    </div>
-                    <div class="mt-3">
-                        <p class="text-2xl font-bold tracking-tight font-mono text-green-600 dark:text-green-400">{{ number_format($order->paid_amount, 0) }}</p>
-                        <p class="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">Paid Amount</p>
-                    </div>
-                </div>
-
-                {{-- Balance Due --}}
-                @php $balanceColor = $order->balance_due > 0 ? 'red' : 'emerald'; @endphp
-                <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-                    <div class="flex items-center justify-center size-11 rounded-xl bg-{{ $balanceColor }}-50 dark:bg-{{ $balanceColor }}-900/30">
-                        <i class="fa-duotone fa-scale-balanced size-5 text-{{ $balanceColor }}-500"></i>
-                    </div>
-                    <div class="mt-3">
-                        <p class="text-2xl font-bold tracking-tight font-mono text-{{ $balanceColor }}-600 dark:text-{{ $balanceColor }}-400">{{ number_format($order->balance_due, 0) }}</p>
-                        <p class="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">Balance Due</p>
-                    </div>
-                </div>
-
-                {{-- Due Date --}}
-                <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-                    <div class="flex items-center justify-center size-11 rounded-xl bg-amber-50 dark:bg-amber-900/30">
-                        <i class="fa-duotone fa-calendar size-5 text-amber-500"></i>
-                    </div>
-                    <div class="mt-3">
-                        <p class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ $order->due_date?->format('M d, Y') ?? 'N/A' }}</p>
-                        <p class="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">Due Date</p>
-                    </div>
-                    @if ($canEdit)
-                        <flux:button size="sm" variant="ghost" class="mt-3" wire:click="openDueDateModal">
-                            <x-icon name="edit_calendar" class="mr-1 size-4" />
-                            Change Due Date
+        <x-studio.metrics class="mb-5" :aria-label="__('Order summary')">
+            @if ($canViewFinancials)
+                <x-studio.metric :label="__('Total Amount')" :value="number_format($order->total, 0)" />
+                <x-studio.metric :label="__('Paid Amount')" :value="number_format($order->paid_amount, 0)" />
+                <x-studio.metric :label="__('Balance Due')" :value="number_format($order->balance_due, 0)" />
+            @else
+                <x-studio.metric :label="__('Priority')">
+                    <x-slot:value>
+                        @if ($order->priority?->value === 'urgent')
+                            <x-studio.icon name="time" class="mr-1 size-4" />
+                        @endif
+                        {{ $order->priority?->label() ?? __('N/A') }}
+                    </x-slot:value>
+                </x-studio.metric>
+            @endif
+            <div class="studio-metric">
+                <dt>{{ __('Due Date') }}</dt>
+                <dd>{{ $order->due_date?->format('M d, Y') ?? __('N/A') }}</dd>
+                @if ($canViewFinancials && $canEdit)
+                    <dd>
+                        <flux:button size="sm" variant="ghost" class="studio-due-action" wire:click="openDueDateModal">
+                            <x-studio.icon name="calendar" class="size-4" /> {{ __('Change Due Date') }}
                         </flux:button>
-                    @endif
-                </div>
+                    </dd>
+                @endif
             </div>
-        @else
-            {{-- Non-financial summary --}}
-            <div class="mb-6 grid gap-4 sm:grid-cols-2">
-                {{-- Due Date --}}
-                <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-                    <div class="flex items-center justify-center size-11 rounded-xl bg-amber-50 dark:bg-amber-900/30">
-                        <i class="fa-duotone fa-calendar size-5 text-amber-500"></i>
-                    </div>
-                    <div class="mt-3">
-                        <p class="text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">{{ $order->due_date?->format('M d, Y') ?? 'N/A' }}</p>
-                        <p class="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">Due Date</p>
-                    </div>
-                </div>
-
-                {{-- Priority --}}
-                <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-                    <div class="flex items-center justify-center size-11 rounded-xl bg-blue-50 dark:bg-blue-900/30">
-                        <i class="fa-duotone fa-flag size-5 text-blue-500"></i>
-                    </div>
-                    <div class="mt-3">
-                        <flux:badge color="{{ $order->priority?->color() ?? 'zinc' }}" size="lg">
-                            {{ $order->priority?->label() ?? 'N/A' }}
-                        </flux:badge>
-                        <p class="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">Priority</p>
-                    </div>
-                </div>
-            </div>
-        @endif
+        </x-studio.metrics>
 
         <div class="grid gap-6 xl:grid-cols-3">
             {{-- Main Content Area --}}
             <div class="xl:col-span-2 min-w-0 space-y-6">
                 {{-- Order Items --}}
-                <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
+                <div class="studio-panel">
                     <div class="mb-4 flex items-center gap-3">
-                        <div class="flex size-10 items-center justify-center rounded-xl bg-lime-100 dark:bg-lime-900/30">
-                            <i class="fa-duotone fa-shirt text-lime-600 dark:text-lime-400" aria-hidden="true"></i>
+                        <div class="studio-link-icon">
+                            <x-studio.icon name="garment" class="size-5" />
                         </div>
                         <h3 class="text-lg font-semibold text-zinc-900 dark:text-white">Order Items</h3>
                     </div>
@@ -262,7 +183,7 @@
                                                 <img src="{{ $package['image_url'] }}" alt="" class="size-14 shrink-0 rounded-xl object-cover">
                                             @else
                                                 <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-600 dark:bg-violet-900/40 dark:text-violet-300">
-                                                    <i class="fa-duotone fa-box-open-full" aria-hidden="true"></i>
+                                                    <x-studio.icon name="inventory" />
                                                 </span>
                                             @endif
                                             <div class="min-w-0">
@@ -276,7 +197,7 @@
                                         @if ($canViewFinancials)
                                             <div class="shrink-0 sm:text-right">
                                                 <p class="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ __('Configured package value') }}</p>
-                                                <p class="mt-1 font-mono text-lg font-semibold text-violet-700 dark:text-violet-300">{{ money_currency($package['configured_total'], config('app.currency', 'TZS')) }}</p>
+                                                <p class="mt-1 tabular-nums text-lg font-semibold text-violet-700 dark:text-violet-300">{{ money_currency($package['configured_total'], config('app.currency', 'TZS')) }}</p>
                                                 <p class="mt-1 text-xs text-zinc-500">{{ __('Informational grouping total') }}</p>
                                             </div>
                                         @endif
@@ -295,11 +216,11 @@
                                                 <div class="grid gap-2 text-sm sm:grid-cols-2">
                                                     <div>
                                                         <span class="text-zinc-500 dark:text-zinc-400">{{ __('Original package value') }}</span>
-                                                        <strong class="ml-1 font-mono text-zinc-800 dark:text-zinc-100">{{ money_currency($package['original_total'], config('app.currency', 'TZS')) }}</strong>
+                                                        <strong class="ml-1 tabular-nums text-zinc-800 dark:text-zinc-100">{{ money_currency($package['original_total'], config('app.currency', 'TZS')) }}</strong>
                                                     </div>
                                                     <div class="sm:text-right">
                                                         <span class="text-zinc-500 dark:text-zinc-400">{{ __('Adjustment') }}</span>
-                                                        <strong class="ml-1 font-mono {{ $adjustment > 0 ? 'text-amber-600' : 'text-emerald-600' }}">{{ $adjustment > 0 ? '+' : ($adjustment < 0 ? '−' : '') }}{{ money_currency(abs($adjustment), config('app.currency', 'TZS')) }}</strong>
+                                                        <strong class="ml-1 tabular-nums {{ $adjustment > 0 ? 'text-amber-600' : 'text-emerald-600' }}">{{ $adjustment > 0 ? '+' : ($adjustment < 0 ? '−' : '') }}{{ money_currency(abs($adjustment), config('app.currency', 'TZS')) }}</strong>
                                                     </div>
                                                 </div>
                                             @endif
@@ -328,7 +249,7 @@
                         @empty
                             <div class="py-10 text-center">
                                 <div class="mx-auto mb-3 flex size-14 items-center justify-center rounded-2xl bg-zinc-100 dark:bg-zinc-800">
-                                    <i class="fa-duotone fa-shirt size-7 text-zinc-400 dark:text-zinc-500" aria-hidden="true"></i>
+                                    <x-studio.icon name="garment" class="size-7 text-zinc-400 dark:text-zinc-500" />
                                 </div>
                                 <p class="text-sm font-medium text-zinc-900 dark:text-white">{{ __('No order items') }}</p>
                                 <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ __('No order lines have been added yet.') }}</p>
@@ -342,17 +263,17 @@
                             <div class="w-full max-w-xs rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/50 p-4 space-y-2">
                                 <div class="flex justify-between text-sm">
                                     <span class="text-zinc-600 dark:text-zinc-400">Subtotal</span>
-                                    <span class="font-mono text-zinc-900 dark:text-white">{{ number_format($order->subtotal, 0) }}</span>
+                                    <span class="tabular-nums text-zinc-900 dark:text-white">{{ number_format($order->subtotal, 0) }}</span>
                                 </div>
                                 @if ($order->discount > 0)
                                     <div class="flex justify-between text-sm">
                                         <span class="text-zinc-600 dark:text-zinc-400">Discount</span>
-                                        <span class="font-mono text-red-600 dark:text-red-400">-{{ number_format($order->discount, 0) }}</span>
+                                        <span class="tabular-nums text-red-600 dark:text-red-400">-{{ number_format($order->discount, 0) }}</span>
                                     </div>
                                 @endif
                                 <div class="flex justify-between border-t border-zinc-200 dark:border-zinc-700 pt-2 text-lg font-semibold">
                                     <span class="text-zinc-900 dark:text-white">Total</span>
-                                    <span class="font-mono text-indigo-600 dark:text-indigo-400">{{ number_format($order->total, 0) }}</span>
+                                    <span class="tabular-nums text-indigo-600 dark:text-indigo-400">{{ number_format($order->total, 0) }}</span>
                                 </div>
                             </div>
                         </div>
@@ -545,94 +466,70 @@
                     </div>
                 @endif
 
-                {{-- Materials Panel --}}
                 @if ($canViewMaterials)
-                    <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-                        <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            <div class="flex items-center gap-3">
-                                <div class="flex size-10 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-900/30">
-                                    <i class="fa-duotone fa-swatchbook text-amber-600 dark:text-amber-400" aria-hidden="true"></i>
-                                </div>
-                                <h3 class="text-lg font-semibold text-zinc-900 dark:text-white">Materials</h3>
-                            </div>
-                            @if ($canManageMaterials && !$orderIsFinal)
-                                <flux:button size="sm" variant="subtle" :href="route('orders.stock-requests', $order)" wire:navigate>
-                                    <x-icon name="add" class="mr-1 size-4" />
-                                    Request Materials
+                    <section id="order-materials" class="studio-panel" data-workspace-scroll-target aria-labelledby="order-materials-heading">
+                        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                            <h3 id="order-materials-heading" class="text-lg font-semibold">{{ __('Materials') }}</h3>
+                            @can('stock_requests.view')
+                                <flux:button size="sm" :href="route('orders.stock-requests', $order)" wire:navigate>
+                                    {{ $canManageMaterials && ! $orderIsFinal ? __('Stock Requests') : __('View Stock Requests') }}
                                 </flux:button>
-                            @endif
+                            @endcan
                         </div>
 
-                        @if ($materials->isNotEmpty())
-                            <div class="space-y-3">
-                                @foreach ($materials as $material)
-                                    <div class="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-zinc-700 dark:bg-zinc-800/50 sm:flex-row sm:items-center sm:justify-between">
-                                        <div>
-                                            <span class="font-medium text-zinc-900 dark:text-white">
-                                                {{ $material['inventory_item']?->name ?? 'Unknown Item' }}
-                                            </span>
-                                            <span class="ml-2 text-sm text-zinc-500 dark:text-zinc-400">
-                                                ({{ $material['inventory_item']?->sku ?? '-' }})
-                                            </span>
-                                        </div>
-                                        <div class="text-right text-sm">
-                                            <div class="text-zinc-600 dark:text-zinc-400">
-                                                Requested: <span class="font-medium">{{ number_format($material['qty_requested'], 0) }}</span>
-                                            </div>
-                                            <div class="text-green-600 dark:text-green-400">
-                                                Issued: <span class="font-medium">{{ number_format($material['qty_issued'], 0) }}</span>
-                                            </div>
-                                            @if ($material['pending'] > 0)
-                                                <div class="text-amber-600 dark:text-amber-400">
-                                                    Pending: <span class="font-medium">{{ number_format($material['pending'], 0) }}</span>
-                                                </div>
-                                            @endif
-                                        </div>
-                                    </div>
-                                @endforeach
-                            </div>
-                        @else
-                            <div class="py-10 text-center">
-                                <div class="flex items-center justify-center size-14 rounded-2xl mx-auto mb-3 bg-zinc-100 dark:bg-zinc-800">
-                                    <i class="fa-duotone fa-swatchbook size-7 text-zinc-400 dark:text-zinc-500"></i>
-                                </div>
-                                <p class="text-sm font-medium text-zinc-900 dark:text-white">No materials requested</p>
-                                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">No materials have been requested yet.</p>
-                                @if ($canManageMaterials && !$orderIsFinal)
-                                    <flux:button size="sm" class="mt-4" :href="route('orders.stock-requests', $order)" wire:navigate>
-                                        Request Materials
-                                    </flux:button>
-                                @endif
-                            </div>
-                        @endif
-
-                        {{-- Recent Stock Requests Summary --}}
-                        @if ($stockRequests->isNotEmpty())
-                            <div class="mt-4 border-t border-zinc-200 pt-4 dark:border-zinc-700">
-                                <p class="mb-2 text-sm font-medium text-zinc-700 dark:text-zinc-300">Recent Requests</p>
-                                <div class="space-y-2">
-                                    @foreach ($stockRequests->take(3) as $request)
-                                        <div class="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:justify-between">
-                                            <span class="text-zinc-600 dark:text-zinc-400">
-                                                {{ $request->request_no }} &bull; {{ $request->items->count() }} item(s)
-                                            </span>
-                                            <flux:badge size="sm" color="{{ $request->status->color() }}">
-                                                {{ $request->status->label() }}
-                                            </flux:badge>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            </div>
-                        @endif
-                    </div>
+                        <div class="space-y-3">
+                            @forelse ($stockRequests as $request)
+                                <details class="rounded-xl border border-zinc-200 px-4 dark:border-zinc-700" @if ($loop->first) open @endif>
+                                    <summary class="cursor-pointer py-3">
+                                        <span class="inline-flex flex-wrap items-center gap-2 align-middle">
+                                            <span class="font-medium">{{ $request->reference_label }}</span>
+                                            <flux:badge size="sm" color="{{ $request->status->color() }}">{{ $request->status->label() }}</flux:badge>
+                                        </span>
+                                    </summary>
+                                    @can('view', $request)
+                                        <a href="{{ route('store.stock-requests.show', $request) }}" class="studio-link text-sm font-medium" wire:navigate>{{ __('Open Store Request') }}</a>
+                                    @endcan
+                                    <ul class="divide-y divide-zinc-200 dark:divide-zinc-700">
+                                        @foreach ($request->items as $item)
+                                            <li class="grid gap-2 py-3">
+                                                <x-inventory.item-identity :name="$item->item_name ?? $item->inventoryItem?->name ?? __('Historical item')"
+                                                    :variation="$item->variation_description" :sku="$item->sku ?? $item->inventoryItem?->sku" />
+                                                <x-inventory.request-quantities :item="$item" />
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                </details>
+                            @empty
+                                <p class="text-sm text-zinc-600 dark:text-zinc-400">{{ __('No materials requested') }}</p>
+                            @endforelse
+                        </div>
+                    </section>
                 @endif
 
                 {{-- Delivery Note --}}
+                @if ($hasActiveMessageLinks || $messageResponses->isNotEmpty())
+                    <flux:card class="space-y-3">
+                        <flux:heading>{{ __('Customer message links') }}</flux:heading>
+                        @foreach ($messageResponses as $response)
+                            @if ($response->action === 'collection')
+                                <flux:text>{{ __('Customer confirmed collection on :date.', ['date' => $response->responded_at->format('d M Y, H:i')]) }}</flux:text>
+                            @else
+                                <flux:text>{{ __('Customer feedback · :rating out of 5', ['rating' => $response->response['rating']]) }}</flux:text>
+                                @if (filled($response->response['comment'] ?? null))
+                                    <flux:text class="whitespace-pre-wrap break-words">{{ $response->response['comment'] }}</flux:text>
+                                @endif
+                            @endif
+                        @endforeach
+                        @if ($hasActiveMessageLinks)
+                            <flux:button size="sm" wire:click="revokeCustomerMessageLinks" wire:confirm="{{ __('Revoke the customer message links for this order?') }}">{{ __('Revoke links') }}</flux:button>
+                        @endif
+                    </flux:card>
+                @endif
                 @if ($order->deliveryNote)
-                    <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
+                    <div class="studio-panel">
                         <div class="mb-4 flex items-center gap-3">
                             <div class="flex size-10 items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-900/30">
-                                <i class="fa-duotone fa-truck text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
+                                <x-studio.icon name="delivery" class="text-emerald-600 dark:text-emerald-400" />
                             </div>
                             <h3 class="text-lg font-semibold text-zinc-900 dark:text-white">Delivery Note</h3>
                         </div>
@@ -642,11 +539,11 @@
                                 <div class="space-y-1.5">
                                     <p class="font-medium text-zinc-900 dark:text-white">{{ $order->deliveryNote->delivery_note_no }}</p>
                                     <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                                        <i class="fa-duotone fa-calendar size-3.5 text-zinc-400 dark:text-zinc-500"></i>
+                                        <x-studio.icon name="calendar" class="size-3.5 text-zinc-400 dark:text-zinc-500" />
                                         Delivered: {{ $order->deliveryNote->delivered_at->format('M d, Y H:i') }}
                                     </p>
                                     <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                                        <i class="fa-duotone fa-user size-3.5 text-zinc-400 dark:text-zinc-500"></i>
+                                        <x-studio.icon name="person" class="size-3.5 text-zinc-400 dark:text-zinc-500" />
                                         By: {{ $order->deliveryNote->deliveredBy?->name ?? 'N/A' }}
                                     </p>
                                     @if ($order->deliveryNote->received_by_name)
@@ -678,7 +575,7 @@
             {{-- Sidebar --}}
             <div class="lg:col-span-1 min-w-0 space-y-6">
                 {{-- Order Info --}}
-                <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
+                <div class="studio-panel">
                     <div class="mb-4 flex items-center gap-3">
                         <div class="flex size-10 items-center justify-center rounded-xl bg-blue-100 dark:bg-blue-900/30">
                             <i class="fa-duotone fa-circle-info text-blue-600 dark:text-blue-400" aria-hidden="true"></i>
@@ -689,7 +586,7 @@
                     <dl class="space-y-3 text-sm">
                         <div class="flex justify-between">
                             <dt class="text-zinc-500 dark:text-zinc-400">
-                                <i class="fa-duotone fa-calendar size-3.5 text-zinc-400 dark:text-zinc-500"></i>
+                                <x-studio.icon name="calendar" class="size-3.5 text-zinc-400 dark:text-zinc-500" />
                                 Order Date
                             </dt>
                             <dd class="text-zinc-900 dark:text-white">
@@ -698,7 +595,7 @@
                         </div>
                         <div class="flex justify-between">
                             <dt class="text-zinc-500 dark:text-zinc-400">
-                                <i class="fa-duotone fa-user size-3.5 text-zinc-400 dark:text-zinc-500"></i>
+                                <x-studio.icon name="person" class="size-3.5 text-zinc-400 dark:text-zinc-500" />
                                 Created By
                             </dt>
                             <dd class="text-zinc-900 dark:text-white">{{ $order->creator?->name ?? 'N/A' }}</dd>
@@ -710,6 +607,9 @@
                             </dt>
                             <dd>
                                 <flux:badge color="{{ $order->priority?->color() ?? 'zinc' }}" size="sm">
+                                    @if ($order->priority?->value === 'urgent')
+                                        <x-studio.icon name="time" class="mr-1 size-3.5" />
+                                    @endif
                                     {{ $order->priority?->label() ?? 'N/A' }}
                                 </flux:badge>
                             </dd>
@@ -717,7 +617,7 @@
                         @if ($canViewFinancials)
                             <div class="flex justify-between">
                                 <dt class="text-zinc-500 dark:text-zinc-400">
-                                    <i class="fa-duotone fa-wallet size-3.5 text-zinc-400 dark:text-zinc-500"></i>
+                                    <x-studio.icon name="payment" class="size-3.5 text-zinc-400 dark:text-zinc-500" />
                                     Payment Status
                                 </dt>
                                 <dd>
@@ -744,7 +644,7 @@
                     <section class="rounded-2xl border border-zinc-200/50 bg-white p-5 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50" aria-labelledby="order-invoice-heading" data-order-invoice-section>
                         <div class="flex items-start gap-3">
                             <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-lime-100 dark:bg-lime-900/30">
-                                <i class="fa-duotone fa-file-invoice text-lime-700 dark:text-lime-400" aria-hidden="true"></i>
+                                <x-studio.icon name="invoice" class="text-lime-700 dark:text-lime-400" />
                             </div>
                             <div class="min-w-0 flex-1">
                                 <h3 id="order-invoice-heading" class="text-lg font-semibold text-zinc-900 dark:text-white">{{ __('Invoice') }}</h3>
@@ -771,22 +671,22 @@
                             <dl class="mt-4 divide-y divide-zinc-200 text-sm dark:divide-zinc-700">
                                 <div class="flex items-center justify-between gap-3 py-2 first:pt-0">
                                     <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Total') }}</dt>
-                                    <dd class="min-w-0 break-words text-right font-mono font-semibold text-zinc-900 dark:text-white" data-order-invoice-total>{{ money_tzs($invoiceFinancialSummary['total']) }}</dd>
+                                    <dd class="min-w-0 break-words text-right tabular-nums font-semibold text-zinc-900 dark:text-white" data-order-invoice-total>{{ money_tzs($invoiceFinancialSummary['total']) }}</dd>
                                 </div>
                                 <div class="flex items-center justify-between gap-3 py-2">
                                     <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Paid') }}</dt>
-                                    <dd class="min-w-0 break-words text-right font-mono font-semibold text-emerald-600 dark:text-emerald-400" data-order-invoice-paid>{{ money_tzs($invoiceFinancialSummary['paid']) }}</dd>
+                                    <dd class="min-w-0 break-words text-right tabular-nums font-semibold text-emerald-600 dark:text-emerald-400" data-order-invoice-paid>{{ money_tzs($invoiceFinancialSummary['paid']) }}</dd>
                                 </div>
                                 <div class="flex items-center justify-between gap-3 py-2 last:pb-0">
                                     <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Balance') }}</dt>
-                                    <dd class="min-w-0 break-words text-right font-mono font-semibold {{ $invoiceFinancialSummary['balance'] > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400' }}" data-order-invoice-balance>{{ money_tzs($invoiceFinancialSummary['balance']) }}</dd>
+                                    <dd class="min-w-0 break-words text-right tabular-nums font-semibold {{ $invoiceFinancialSummary['balance'] > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400' }}" data-order-invoice-balance>{{ money_tzs($invoiceFinancialSummary['balance']) }}</dd>
                                 </div>
                             </dl>
 
                             <div class="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
                                 <a
                                     href="{{ route('invoices.show', $orderInvoice) }}"
-                                    class="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-lime-400 px-3 py-2 text-sm font-semibold text-navy-900 transition-colors hover:bg-lime-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-500"
+                                    class="studio-primary min-h-10 justify-center"
                                     wire:navigate
                                     data-order-invoice-view-action
                                 >
@@ -821,7 +721,7 @@
                         <div class="mb-4 flex items-center justify-between gap-3">
                             <div class="flex min-w-0 items-center gap-3">
                                 <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-900/30">
-                                    <i class="fa-duotone fa-receipt text-emerald-600 dark:text-emerald-400" aria-hidden="true"></i>
+                                    <x-studio.icon name="receipt" class="text-emerald-600 dark:text-emerald-400" />
                                 </div>
                                 <h3 class="truncate text-lg font-semibold text-zinc-900 dark:text-white">
                                     {{ $canViewPayments ? __('Payment History') : __('Payments') }}
@@ -893,10 +793,10 @@
 
                 {{-- Customer Info --}}
                 @if ($order->customer)
-                    <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
+                    <div class="studio-panel">
                         <div class="mb-4 flex items-center gap-3">
                             <div class="flex size-10 items-center justify-center rounded-xl bg-violet-100 dark:bg-violet-900/30">
-                                <i class="fa-duotone fa-user text-violet-600 dark:text-violet-400" aria-hidden="true"></i>
+                                <x-studio.icon name="person" class="text-violet-600 dark:text-violet-400" />
                             </div>
                             <h3 class="text-lg font-semibold text-zinc-900 dark:text-white">Customer</h3>
                         </div>
@@ -904,7 +804,7 @@
                         <dl class="space-y-3 text-sm">
                             <div class="flex justify-between">
                                 <dt class="text-zinc-500 dark:text-zinc-400">
-                                    <i class="fa-duotone fa-user size-3.5 text-zinc-400 dark:text-zinc-500"></i>
+                                    <x-studio.icon name="person" class="size-3.5 text-zinc-400 dark:text-zinc-500" />
                                     Name
                                 </dt>
                                 <dd class="text-zinc-900 dark:text-white">{{ $order->customer->name }}</dd>
@@ -942,7 +842,7 @@
 
                 {{-- Notes --}}
                 @if ($order->notes)
-                    <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
+                    <div class="studio-panel">
                         <div class="mb-4 flex items-center gap-3">
                             <div class="flex size-10 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-700/50">
                                 <i class="fa-duotone fa-note-sticky text-zinc-600 dark:text-zinc-400" aria-hidden="true"></i>
@@ -1001,6 +901,7 @@
         <flux:modal wire:model="showDeliveryNoteModal" class="max-w-md">
             <div class="space-y-4">
                 <flux:heading size="lg">Create Delivery Note</flux:heading>
+                <flux:text>{{ $order->order_no }} · {{ $order->branch?->name ?? '—' }}</flux:text>
                 <flux:text class="text-zinc-600 dark:text-zinc-400">
                     Create a delivery note for this order. This will also mark the order as delivered.
                 </flux:text>
@@ -1023,7 +924,7 @@
 
                 <div class="flex justify-end gap-2 pt-4">
                     <flux:button variant="ghost" wire:click="$set('showDeliveryNoteModal', false)">Cancel</flux:button>
-                    <flux:button variant="primary" wire:click="createDeliveryNote">Create Delivery Note</flux:button>
+                    <flux:button variant="primary" wire:click="createDeliveryNote" wire:loading.attr="disabled" wire:target="createDeliveryNote">Create Delivery Note</flux:button>
                 </div>
             </div>
         </flux:modal>

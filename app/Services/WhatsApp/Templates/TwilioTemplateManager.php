@@ -3,6 +3,7 @@
 namespace App\Services\WhatsApp\Templates;
 
 use App\Data\WhatsApp\TemplateDefinition;
+use App\Models\CustomerMessageAction;
 use App\Models\SmsTemplate;
 use App\Models\WhatsappIntegration;
 use App\Models\WhatsappTemplate;
@@ -23,15 +24,18 @@ class TwilioTemplateManager
                 $errors[] = ['field' => "variable_mappings.$number", 'rule' => 'sms_variable', 'message' => "Choose a default SMS variable for placeholder {{$number}}."];
             }
         }
-        if (count($definition->components) !== 1 || ($definition->components[0]['type'] ?? '') !== 'BODY') {
-            $errors[] = ['field' => 'components', 'rule' => 'text_only', 'message' => 'Twilio submission supports a text body with variables. Headers, footers, media, and buttons are not supported in this editor.'];
+        $types = array_column($definition->components, 'type');
+        $action = $definition->customerAction();
+        if ($types !== ['BODY'] && ($types !== ['BODY', 'CUSTOMER_ACTION'] || ! isset(CustomerMessageAction::LABELS[$action]))) {
+            $errors[] = ['field' => 'components', 'rule' => 'unsupported_components', 'message' => 'Use a message body with an optional supported customer action.'];
         }
         if (! in_array($definition->category, ['UTILITY', 'MARKETING'], true)) {
             $errors[] = ['field' => 'category', 'rule' => 'category', 'message' => 'Choose Utility or Marketing for a text notification.'];
         }
         $body = collect($definition->components)->firstWhere('type', 'BODY')['text'] ?? '';
-        if (blank($body) || mb_strlen($body) > 1024) {
-            $errors[] = ['field' => 'body', 'rule' => 'body_length', 'message' => 'Enter a message body of up to 1024 characters.'];
+        $maxLength = $action ? 640 : 1024;
+        if (blank($body) || mb_strlen($body) > $maxLength) {
+            $errors[] = ['field' => 'body', 'rule' => 'body_length', 'message' => "Enter a message body of up to {$maxLength} characters."];
         }
 
         return new TemplateValidationResult($errors, $base->warnings);
@@ -93,23 +97,46 @@ class TwilioTemplateManager
     {
         $count = 0;
         foreach (WhatsappTemplate::withoutGlobalScopes()->where('whatsapp_integration_id', $integration->id)->where('twilio_account_sid', $integration->twilio_account_sid)->whereNotNull('twilio_content_sid')->where('twilio_status', '!=', 'DELETED')->get() as $t) {
-            $result = $this->provider->approval($integration, $t->twilio_content_sid);
+            $result = $this->refreshApproval($t);
             if (! $result['success']) {
                 return $result;
             }
-            $this->apply($t, data_get($result, 'data.whatsapp', []), 'twilio_sync');
             $count++;
         }
 
         return ['success' => true, 'count' => $count];
     }
 
-    public function reconcile(WhatsappTemplate $template, string $sid): array
+    public function refreshApproval(WhatsappTemplate $template): array
     {
-        return DB::transaction(function () use ($template, $sid) {
+        $result = $this->provider->approval($template->integration, $template->twilio_content_sid);
+        if ($result['success']) {
+            $remote = data_get($result, 'data.whatsapp', []);
+            if (! is_array($remote) || ! is_string($remote['status'] ?? null)) {
+                return $this->failure('invalid_approval_response', 'Twilio did not return a template approval status.');
+            }
+            DB::transaction(function () use ($template, $remote): void {
+                $current = WhatsappTemplate::withoutGlobalScopes()->lockForUpdate()->find($template->id);
+                if ($current && $current->twilio_content_sid === $template->twilio_content_sid
+                    && $current->twilio_account_sid === $template->twilio_account_sid && $current->twilio_status !== 'DELETED') {
+                    $this->apply($current, $remote, 'twilio_sync');
+                }
+            });
+        }
+
+        return $result;
+    }
+
+    public function reconcile(WhatsappTemplate $template, string $sid, bool $importApproved = false): array
+    {
+        return DB::transaction(function () use ($template, $sid, $importApproved) {
             $t = WhatsappTemplate::withoutGlobalScopes()->lockForUpdate()->findOrFail($template->id);
-            if ($t->twilio_content_sid || $t->local_state !== 'creation_unknown') {
-                return $this->failure('recovery_not_required', 'Only an uncertain content creation can be reconciled.');
+            $eligible = $importApproved
+                ? $t->local_state === 'ready_to_submit' && data_get($t->validation_result, 'valid') === true
+                    && $t->validation_fingerprint === $t->definitionFingerprint()
+                : $t->local_state === 'creation_unknown';
+            if ($t->twilio_content_sid || ! $eligible) {
+                return $this->failure('recovery_not_required', 'Use an unlinked, validated draft to import existing content or recover an uncertain submission.');
             }
             $result = $this->provider->fetchContent($t->integration, $sid);
             if (! $result['success']) {
@@ -124,7 +151,22 @@ class TwilioTemplateManager
                 || ($remote['variables'] ?? []) != ($body['examples'] ?? [])) {
                 return $this->failure('content_mismatch', 'This Content SID does not match the saved template and Twilio account.');
             }
+            if ($importApproved) {
+                $approval = $this->provider->approval($t->integration, $sid);
+                if (! $approval['success']) {
+                    return $approval;
+                }
+                $approved = data_get($approval, 'data.whatsapp', []);
+                if (strtoupper((string) ($approved['status'] ?? '')) !== 'APPROVED'
+                    || ($approved['name'] ?? null) !== $t->name
+                    || ! in_array(strtoupper((string) ($approved['category'] ?? '')), ['UTILITY', 'MARKETING'], true)) {
+                    return $this->failure('approval_mismatch', 'Twilio did not confirm a matching approved Utility or Marketing template.');
+                }
+            }
             $t->update(['twilio_content_sid' => $sid, 'twilio_account_sid' => $t->integration->twilio_account_sid, 'twilio_content_fingerprint' => $t->definitionFingerprint(), 'twilio_status' => 'UNSUBMITTED', 'local_state' => 'ready_to_submit']);
+            if ($importApproved) {
+                $this->apply($t, $approved, 'twilio_import');
+            }
 
             return ['success' => true];
         });
@@ -161,7 +203,13 @@ class TwilioTemplateManager
         if ($t->twilio_status !== $status) {
             $t->histories()->create(['previous_status' => $t->twilio_status, 'new_status' => $status, 'source' => $source, 'reason' => $reason, 'occurred_at' => now()]);
         }
-        $t->update(['twilio_status' => $status, 'rejection_reason' => $reason, 'last_synced_at' => now()]);
+        $details = $t->meta_status_details ?? [];
+        $details['twilio_status'] = $raw;
+        $category = strtoupper((string) ($remote['category'] ?? ''));
+        if (in_array($category, ['UTILITY', 'MARKETING', 'AUTHENTICATION'], true)) {
+            $details['twilio_category'] = $category;
+        }
+        $t->update(['twilio_status' => $status, 'rejection_reason' => $reason, 'meta_status_details' => $details, 'last_synced_at' => now()]);
     }
 
     private function failure(string $code, string $message): array

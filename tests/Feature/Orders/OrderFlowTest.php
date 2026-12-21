@@ -63,7 +63,7 @@ class OrderFlowTest extends TestCase
             ->assertOk()
             ->assertSee('data-orders-workspace-header', false)
             ->assertSee('Header Test Customer')
-            ->assertSee('Payment: Unpaid');
+            ->assertSee('Paid Amount');
     }
 
     public function test_order_show_record_payment_panel_requires_create_not_view_permission(): void
@@ -175,8 +175,8 @@ class OrderFlowTest extends TestCase
 
         Livewire::test(PaymentPanel::class, ['order' => $order])
             ->assertSeeHtml('data-record-payment-trigger')
-            ->assertSeeHtml('bg-transparent text-navy-800')
-            ->assertDontSeeHtml('bg-lime-400 text-navy-900')
+            ->assertSeeHtml('aria-label="Record Payment"')
+            ->assertSeeHtml('wire:click="openPaymentModal"')
             ->assertDontSee('Total Amount')
             ->assertDontSee('Amount Paid')
             ->assertDontSee('Balance Due')

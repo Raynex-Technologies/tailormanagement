@@ -28,6 +28,7 @@ use App\Services\Orders\OrderCatalogCompositionService;
 use App\Services\Orders\OrderMeasurementSavebackService;
 use App\Services\Orders\OrderMeasurementService;
 use App\Services\Orders\OrderPackagePricingService;
+use App\Services\Orders\OrderWearerAssignments;
 use App\Support\BranchContext;
 use App\Support\Customers\CustomerAccess;
 use App\Support\Livewire\NormalizesMoneyInputs;
@@ -39,12 +40,14 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
 
 #[Layout('layouts.app.sidebar')]
 class Form extends Component
 {
+    use \App\Livewire\Concerns\ManagesOrderWearers;
     use \App\Livewire\Concerns\SelectsOrderInventory;
     use \App\Livewire\Concerns\ValidatesPhoneNumbers;
     use NormalizesMoneyInputs;
@@ -55,9 +58,17 @@ class Form extends Component
         'Other',
     ];
 
+    #[Locked]
     public ?Order $order = null;
 
+    #[Locked]
     public bool $isEdit = false;
+
+    #[Locked]
+    public ?int $loadedOrderCustomerId = null;
+
+    #[Locked]
+    public array $loadedOrderWearers = [];
 
     // Branch (for global admins)
     public ?int $branch_id = null;
@@ -94,12 +105,13 @@ class Form extends Component
     public bool $showCustomerMeasurementSavebackModal = false;
 
     /** @var array<string, mixed> */
+    #[Locked]
     public array $customerMeasurementSaveback = [];
 
     /** @var array<int|string, string> */
     public array $customerMeasurementConflictChoices = [];
 
-    public bool $saveCustomerMeasurementRevision = false;
+    public array $selectedMeasurementUpdates = [];
 
     // Order details
     #[Validate('required|date', as: 'order date')]
@@ -223,6 +235,7 @@ class Form extends Component
     protected function fillFromOrder(): void
     {
         $this->customer_id = $this->order->customer_id;
+        $this->loadedOrderCustomerId = $this->order->customer_id;
         $this->customerSearch = $this->order->customer?->name ?? '';
         $this->order_date = $this->order->order_date?->format('Y-m-d')
             ?? $this->order->created_at?->format('Y-m-d')
@@ -269,6 +282,7 @@ class Form extends Component
 
         $this->lines = [];
         foreach ($this->order->lines as $line) {
+            $this->loadedOrderWearers[$line->id] = $line->customer_wearer_id;
             $measurementState = app(OrderMeasurementSnapshot::class)->editorState($line->measurement);
 
             $this->lines[] = [
@@ -283,6 +297,8 @@ class Form extends Component
                 'package_key' => $packageKeysByInstance[$line->order_package_instance_id] ?? null,
                 'package_unit_index' => $line->meta['package_unit_index'] ?? null,
                 'requires_measurements' => (bool) ($line->meta['requires_measurements'] ?? false),
+                'customer_wearer_id' => $line->customer_wearer_id,
+                'wearer_name_snapshot' => $line->wearer_name_snapshot,
                 'sku' => $line->sku,
                 'assigned_tailor_id' => $line->assigned_tailor_id,
                 'item_name' => $line->item_name,
@@ -330,7 +346,7 @@ class Form extends Component
             'notes' => '',
             ...app(OrderMeasurementSnapshot::class)->emptyEditorState(),
         ];
-        $this->lines[] = app(OrderMeasurementService::class)->initializeLineTemplates([$line])[0];
+        $this->lines[] = $this->applyDraftWearerDefault(app(OrderMeasurementService::class)->initializeLineTemplates([$line])[0]);
 
         $this->syncOrderExpensesWithSelectedTailors();
     }
@@ -401,6 +417,7 @@ class Form extends Component
         }
         $newLine = [
             'id' => null,
+            'draft_key' => (string) Str::uuid(),
             ...app(\App\Services\Orders\OrderInventorySelectionService::class)->snapshot($unit),
             'order_catalog_item_id' => null,
             'order_package_instance_id' => null,
@@ -743,6 +760,7 @@ class Form extends Component
 
     private function applyMeasurementProfile(int $lineIndex, int $profileId): void
     {
+        $this->resetErrorBag("lines.$lineIndex.measurement_profile_selection");
         $customer = $this->selectedCustomer;
         if (! $customer) {
             $this->addError("lines.$lineIndex.measurement_profile_selection", __('Select an authorized customer before using saved measurements.'));
@@ -751,10 +769,17 @@ class Form extends Component
         }
 
         try {
-            $this->lines[$lineIndex] = app(OrderMeasurementService::class)
-                ->applyProfile($this->lines[$lineIndex], $customer, $profileId);
+            $wearerId = $this->lines[$lineIndex]['customer_wearer_id'] ?? null;
+            $this->lines[$lineIndex] = app(OrderMeasurementService::class)->applyProfile(
+                $this->lines[$lineIndex], $customer, $profileId,
+                $wearerId ? $this->requireActiveWearer($customer, $wearerId) : null,
+            );
+            $this->copiedMeasurementLines[$this->measurementLineKey($this->lines[$lineIndex])] = true;
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
-            $this->addError("lines.$lineIndex.measurement_profile_selection", __('That saved measurement revision is not available for the selected customer.'));
+            $this->addError("lines.$lineIndex.measurement_profile_selection", __('That saved measurement revision is not available for this wearer.'));
+        } catch (ValidationException $exception) {
+            $this->lines[$lineIndex]['measurement_pending_profile_id'] = null;
+            $this->addError("lines.$lineIndex.measurement_profile_selection", $exception->validator->errors()->first());
         }
     }
 
@@ -762,17 +787,24 @@ class Form extends Component
     {
         $this->authorizeMeasurementInteraction();
         abort_unless(isset($this->lines[$lineIndex]) && ($this->lines[$lineIndex]['measurement_enabled'] ?? false), 404);
+        if ($wearerId = $this->lines[$lineIndex]['customer_wearer_id'] ?? null) {
+            $customer = $this->selectedCustomer;
+            abort_unless($customer, 404);
+            $this->requireActiveWearer($customer, $wearerId);
+        }
 
         $this->measurementModalLineIndex = $lineIndex;
+        $this->measurementDraftCopied = false;
         $this->measurementDraft = $this->withInitialMeasurementUnits($this->lines[$lineIndex]);
         $this->showMeasurementModal = true;
-        $this->resetErrorBag('measurementDraft');
+        $this->resetErrorBag(['measurementDraft', 'measurementDraft.measurement_profile_selection']);
     }
 
     public function cancelMeasurementModal(): void
     {
         $this->showMeasurementModal = false;
         $this->measurementModalLineIndex = null;
+        $this->measurementDraftCopied = false;
         $this->measurementDraft = [];
         $this->resetErrorBag('measurementDraft');
     }
@@ -924,11 +956,15 @@ class Form extends Component
             $this->lines[$lineIndex][$key] = $this->measurementDraft[$key] ?? null;
         }
 
+        if ($this->measurementDraftCopied) {
+            $this->copiedMeasurementLines[$this->measurementLineKey($this->lines[$lineIndex])] = true;
+        }
         $this->cancelMeasurementModal();
     }
 
     private function applyDraftMeasurementProfile(int $profileId): void
     {
+        $this->resetErrorBag('measurementDraft.measurement_profile_selection');
         $customer = $this->selectedCustomer;
         if (! $customer) {
             $this->addError('measurementDraft.measurement_profile_selection', __('Select an authorized customer before using saved measurements.'));
@@ -937,11 +973,20 @@ class Form extends Component
         }
 
         try {
-            $this->measurementDraft = app(OrderMeasurementService::class)
-                ->applyProfile($this->measurementDraft, $customer, $profileId);
+            $line = $this->lines[$this->measurementModalLineIndex] ?? null;
+            abort_unless($this->showMeasurementModal && $line, 404);
+            $wearerId = $line['customer_wearer_id'] ?? null;
+            $this->measurementDraft = app(OrderMeasurementService::class)->applyProfile(
+                $this->measurementDraft, $customer, $profileId,
+                $wearerId ? $this->requireActiveWearer($customer, $wearerId) : null,
+            );
+            $this->measurementDraftCopied = true;
             $this->measurementDraft = $this->withInitialMeasurementUnits($this->measurementDraft);
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
-            $this->addError('measurementDraft.measurement_profile_selection', __('That saved measurement revision is not available for the selected customer.'));
+            $this->addError('measurementDraft.measurement_profile_selection', __('That saved measurement revision is not available for this wearer.'));
+        } catch (ValidationException $exception) {
+            $this->measurementDraft['measurement_pending_profile_id'] = null;
+            $this->addError('measurementDraft.measurement_profile_selection', $exception->validator->errors()->first());
         }
     }
 
@@ -1269,7 +1314,7 @@ class Form extends Component
     /** @param array<int, array<string, mixed>> $newLines */
     protected function appendCompositionLines(array $newLines): void
     {
-        $newLines = app(OrderMeasurementService::class)->initializeLineTemplates($newLines);
+        $newLines = array_map($this->applyDraftWearerDefault(...), app(OrderMeasurementService::class)->initializeLineTemplates($newLines));
         $hasOnlyBlankLine = count($this->lines) === 1
             && empty($this->lines[0]['id'])
             && empty($this->lines[0]['item_name'])
@@ -1301,8 +1346,11 @@ class Form extends Component
             if ($matchIndex !== false) {
                 $existing = $existingLines->get($matchIndex);
                 $desired['id'] = $existing['id'] ?? null;
+                $desired['draft_key'] = $existing['draft_key'] ?? (string) Str::uuid();
                 $desired['assigned_tailor_id'] = $existing['assigned_tailor_id'] ?? null;
                 $desired['notes'] = $existing['notes'] ?? '';
+                $desired['customer_wearer_id'] = $existing['customer_wearer_id'] ?? null;
+                $desired['wearer_name_snapshot'] = $existing['wearer_name_snapshot'] ?? null;
                 foreach (array_keys(app(OrderMeasurementSnapshot::class)->emptyEditorState()) as $measurementStateKey) {
                     $desired[$measurementStateKey] = $existing[$measurementStateKey]
                         ?? $desired[$measurementStateKey]
@@ -1310,6 +1358,8 @@ class Form extends Component
                 }
                 $desired['order_package_instance_id'] = $existing['order_package_instance_id'] ?? null;
                 $existingLines->forget($matchIndex);
+            } else {
+                $desired = $this->applyDraftWearerDefault($desired);
             }
 
             $reconciled[] = $desired;
@@ -1448,22 +1498,34 @@ class Form extends Component
     public function updatedCustomerSearch(): void
     {
         $this->showCustomerDropdown = strlen($this->customerSearch) >= 2;
-        if (! $this->isEdit && $this->customer_id) {
-            $this->clearUnsavedProfileDerivedMeasurements();
+        if ($this->customer_id) {
+            if ($this->blockCustomerChange()) {
+                $this->customerSearch = $this->selectedCustomer?->name ?? '';
+                $this->showCustomerDropdown = false;
+
+                return;
+            }
+            $this->resetWearersForCustomerChange();
         }
         $this->customer_id = null;
     }
 
     public function selectCustomer(int $customerId): void
     {
+        $this->authorizeMeasurementInteraction();
         $branchId = $this->getEffectiveBranchIdForCustomerSearch();
         $customer = Customer::withoutBranchScope()
             ->where('branch_id', $branchId)
             ->where('id', $customerId)
             ->first();
         if ($customer) {
-            if (! $this->isEdit && $this->customer_id && $this->customer_id !== $customer->id) {
-                $this->clearUnsavedProfileDerivedMeasurements();
+            if ($this->customer_id !== $customer->id) {
+                if ($customer->id !== $this->order?->customer_id && $this->blockCustomerChange()) {
+                    return;
+                }
+                if ($this->customer_id) {
+                    $this->resetWearersForCustomerChange();
+                }
             }
             $this->customer_id = $customer->id;
             $this->customerSearch = $customer->name;
@@ -1473,21 +1535,26 @@ class Form extends Component
 
     public function clearSelectedCustomer(): void
     {
-        if (! $this->isEdit && $this->customer_id) {
-            $this->clearUnsavedProfileDerivedMeasurements();
+        $this->authorizeMeasurementInteraction();
+        if ($this->blockCustomerChange()) {
+            return;
+        }
+        if ($this->customer_id) {
+            $this->resetWearersForCustomerChange();
         }
         $this->customer_id = null;
         $this->customerSearch = '';
         $this->showCustomerDropdown = false;
     }
 
-    protected function clearUnsavedProfileDerivedMeasurements(): void
+    private function blockCustomerChange(): bool
     {
-        $service = app(OrderMeasurementService::class);
-        $this->lines = collect($this->lines)
-            ->map(fn (array $line): array => $service->clearUnsavedProfileValues($line))
-            ->values()
-            ->all();
+        $reason = $this->order ? app(OrderWearerAssignments::class)->reassignmentBlock($this->order) : null;
+        if ($reason) {
+            $this->addError('customer_id', $reason);
+        }
+
+        return $reason !== null;
     }
 
     public function openNewCustomerModal(): void
@@ -1511,7 +1578,11 @@ class Form extends Component
 
     public function createNewCustomer(CustomerCreator $creator): void
     {
+        $this->authorizeMeasurementInteraction();
         $this->authorize('customers.create');
+        if ($this->blockCustomerChange()) {
+            return;
+        }
         $branchId = $this->getEffectiveBranchIdForCustomerSearch();
         if (! $branchId) {
             $this->addError('branch_id', __('Select a valid order branch before creating a customer.'));
@@ -1534,6 +1605,9 @@ class Form extends Component
             'address' => $validated['newCustomerAddress'],
         ]);
 
+        if ($this->customer_id) {
+            $this->resetWearersForCustomerChange();
+        }
         $this->customer_id = $customer->id;
         $this->customerSearch = $customer->name;
         $this->showCustomerDropdown = false;
@@ -1642,20 +1716,23 @@ class Form extends Component
 
     public function saveOrderOnly(): void
     {
-        $this->saveCustomerMeasurementRevision = false;
         $this->showCustomerMeasurementSavebackModal = false;
         $this->save(skipCustomerMeasurementPrompt: true);
     }
 
     public function saveOrderWithCustomerMeasurements(): void
     {
-        $this->saveCustomerMeasurementRevision = true;
-        $this->save(skipCustomerMeasurementPrompt: true);
+        $this->save(skipCustomerMeasurementPrompt: true, applyMeasurementUpdates: true);
     }
 
-    public function save(bool $skipCustomerMeasurementPrompt = false): void
+    public function save(bool $skipCustomerMeasurementPrompt = false, bool $applyMeasurementUpdates = false): void
     {
         $this->authorizeInventorySelection();
+        if ($this->pendingWearerChange !== []) {
+            $this->addError('lines', __('Confirm or cancel the pending wearer change before saving.'));
+
+            return;
+        }
         $this->normalizeMoneyInputs();
         $user = auth()->user();
         $this->normalizeLineTailorAssignments();
@@ -1692,6 +1769,7 @@ class Form extends Component
             'lines.*.order_catalog_item_id' => ['nullable', 'integer', 'exists:order_catalog_items,id'],
             'lines.*.order_package_template_item_id' => ['nullable', 'integer', 'exists:order_package_template_items,id'],
             'lines.*.assigned_tailor_id' => ['nullable', 'integer', 'exists:users,id'],
+            'lines.*.customer_wearer_id' => ['nullable', 'integer', 'min:1'],
             'lines.*.item_name' => ['required', 'string', 'max:191'],
             'lines.*.qty' => ['required', 'numeric', 'min:0.01'],
             'lines.*.unit_price' => ['required', 'numeric', 'min:0'],
@@ -1789,32 +1867,62 @@ class Form extends Component
         }
 
         try {
-            $preparedMeasurements = app(OrderMeasurementService::class)
-                ->prepareSnapshots($this->lines, $this->selectedCustomer);
+            $customer = $this->selectedCustomer;
+            $assignments = app(OrderWearerAssignments::class);
+            $measurements = app(OrderMeasurementService::class);
+            $saveback = app(OrderMeasurementSavebackService::class);
+            $this->lines = $measurements->initializeLineTemplates($this->lines);
+            $attributed = $assignments->resolve($customer, $this->lines, $this->order, $this->confirmedWearerChanges);
+            $canSaveBack = $user->can('users.manage') && $user->can('customers.update');
+            $savebackProposal = $canSaveBack && (! $skipCustomerMeasurementPrompt || $applyMeasurementUpdates)
+                ? $saveback->groupedProposals($customer, $attributed, $this->isEdit)
+                : [];
 
-            $resolvedCustomerMeasurements = [];
-            $savebackProposal = null;
-            if (auth()->user()?->can('users.manage') && $this->selectedCustomer) {
-                $savebackProposal = app(OrderMeasurementSavebackService::class)
-                    ->proposal($this->selectedCustomer, $this->lines, $this->isEdit);
-            }
-
-            if (! $skipCustomerMeasurementPrompt && $savebackProposal) {
+            if (! $skipCustomerMeasurementPrompt && $savebackProposal !== []) {
+                $measurements->prepareSnapshots($attributed, $customer);
                 $this->customerMeasurementSaveback = $savebackProposal;
                 $this->customerMeasurementConflictChoices = [];
-                $this->saveCustomerMeasurementRevision = false;
+                $this->selectedMeasurementUpdates = array_fill_keys(array_keys($savebackProposal), true);
                 $this->showCustomerMeasurementSavebackModal = true;
 
                 return;
             }
 
-            if ($this->saveCustomerMeasurementRevision && $savebackProposal) {
-                CustomerAccess::authorizeManage($this->selectedCustomer);
-                $resolvedCustomerMeasurements = app(OrderMeasurementSavebackService::class)
-                    ->resolvedChanges($savebackProposal, $this->customerMeasurementConflictChoices);
+            $updates = [];
+            if ($applyMeasurementUpdates) {
+                abort_unless($canSaveBack, 403);
+                CustomerAccess::authorizeManage($customer);
+                foreach ($this->customerMeasurementSaveback as $key => $reviewed) {
+                    if (! ($this->selectedMeasurementUpdates[$key] ?? false)) {
+                        continue;
+                    }
+                    if ($reviewed !== ($savebackProposal[$key] ?? null)) {
+                        throw ValidationException::withMessages([
+                            'measurementReview' => __('Measurements changed after this review opened. Review the latest values before saving.'),
+                        ]);
+                    }
+                    $changes = $saveback->resolvedChanges($reviewed, $this->customerMeasurementConflictChoices);
+                    if ($changes !== []) {
+                        $updates[$reviewed['wearer_id']] = [
+                            'changes' => $changes,
+                            'expected' => (int) $reviewed['current_profile_id'],
+                        ];
+                    }
+                }
             }
 
-            DB::transaction(function () use ($effectiveBranchId, $preparedMeasurements, $resolvedCustomerMeasurements) {
+            DB::transaction(function () use ($effectiveBranchId, $customer, $assignments, $measurements, $updates) {
+                if ($this->isEdit) {
+                    $this->order = Order::query()->lockForUpdate()->findOrFail($this->order->id);
+                    $actualWearers = $this->order->lines()->pluck('customer_wearer_id', 'id')->all();
+                    if ($this->order->customer_id !== $this->loadedOrderCustomerId || $actualWearers != $this->loadedOrderWearers) {
+                        throw ValidationException::withMessages(['lines' => __('The order’s customer or garment assignments changed. Reopen the order before saving.')]);
+                    }
+                }
+                $lockedCustomer = Customer::withoutBranchScope()->where('branch_id', $effectiveBranchId)
+                    ->lockForUpdate()->findOrFail($customer->id);
+                $attributed = $assignments->resolve($lockedCustomer, $this->lines, $this->order, $this->confirmedWearerChanges, lock: true);
+                $preparedMeasurements = $measurements->prepareSnapshots($attributed, $lockedCustomer);
                 $this->calculateTotals();
 
                 // Create or update order
@@ -1831,7 +1939,6 @@ class Form extends Component
                 ];
 
                 if ($this->isEdit) {
-                    $this->order = Order::query()->whereKey($this->order->id)->lockForUpdate()->firstOrFail();
                     if ($this->order->status === OrderStatus::Cancelled) {
                         throw ValidationException::withMessages(['lines' => 'Cancelled orders cannot issue stock.']);
                     }
@@ -1917,6 +2024,8 @@ class Form extends Component
                         'order_package_template_item_id' => ($lineData['order_package_template_item_id'] ?? null) ?: null,
                         'sku' => $lineData['sku'] ?? null,
                         'assigned_tailor_id' => $lineData['assigned_tailor_id'] ?: null,
+                        'customer_wearer_id' => $attributed[$lineIndex]['customer_wearer_id'],
+                        'wearer_name_snapshot' => $attributed[$lineIndex]['wearer_name_snapshot'],
                         'item_name' => $lineData['item_name'],
                         'qty' => $lineData['qty'],
                         'unit_price' => $lineData['unit_price'],
@@ -1968,6 +2077,20 @@ class Form extends Component
                 }
 
                 $depositPayment = null;
+
+                foreach ($updates as $wearerId => $update) {
+                    $wearer = $this->requireActiveWearer($lockedCustomer, $wearerId);
+                    app(CustomerMeasurementProfileService::class)->createRevision(
+                        customer: $lockedCustomer,
+                        changes: $update['changes'],
+                        removedFieldIds: [],
+                        measuredAt: now(),
+                        recordedBy: auth()->user(),
+                        notes: __('Saved from order :order', ['order' => $order->order_no]),
+                        wearer: $wearer,
+                        expectedRevisionId: $update['expected'],
+                    );
+                }
 
                 // Create deposit payment on new order if amount given
                 if (! $this->isEdit && $this->deposit_amount !== null && (float) $this->deposit_amount > 0) {
@@ -2041,17 +2164,6 @@ class Form extends Component
 
                 // Keep invoice aligned with current order details and lines.
                 Invoice::syncFromOrder($order->fresh(['lines']), auth()->id());
-
-                if ($this->saveCustomerMeasurementRevision && $resolvedCustomerMeasurements !== []) {
-                    app(CustomerMeasurementProfileService::class)->createRevision(
-                        customer: $this->selectedCustomer,
-                        changes: $resolvedCustomerMeasurements,
-                        removedFieldIds: [],
-                        measuredAt: now(),
-                        recordedBy: auth()->user(),
-                        notes: __('Saved from order :order', ['order' => $order->order_no]),
-                    );
-                }
 
                 $this->order = $order;
             });
@@ -2208,9 +2320,15 @@ class Form extends Component
             ? Branch::query()->whereKey($inventoryBranchId)->value('name')
             : null;
         $selectedCustomer = $this->selectedCustomer;
+        $wearers = $selectedCustomer?->wearers()->orderByDesc('is_personal')->orderBy('name')->orderBy('id')->get()->keyBy('id') ?? collect();
+        $personalWearer = $wearers->firstWhere('is_personal', true);
+        $activeWearers = $wearers->whereNull('archived_at');
+        $modalLine = $this->lines[$this->measurementModalLineIndex] ?? [];
+        $modalWearer = $wearers->get($modalLine['customer_wearer_id'] ?? 0);
+        $unassignedModalWearer = ! empty($modalLine['id']) && ! $modalWearer;
         $measurementService = app(OrderMeasurementService::class);
-        $measurementProfiles = $selectedCustomer
-            ? $measurementService->boundedProfileOptions($selectedCustomer)
+        $measurementProfiles = $selectedCustomer && $this->showMeasurementModal && ! $modalWearer?->archived_at
+            ? $measurementService->boundedProfileOptions($selectedCustomer, $modalWearer)
             : collect();
         $measurementFieldOptionsByLine = $measurementService->activeFieldOptionsByLine($this->lines);
         $measurementDraftFieldOptions = $this->showMeasurementModal
@@ -2242,6 +2360,18 @@ class Form extends Component
             'measurementFieldOptionsByLine' => $measurementFieldOptionsByLine,
             'measurementDraftFieldOptions' => $measurementDraftFieldOptions,
             'measurementModalPackageName' => $measurementModalPackageName,
+            'orderWearers' => $wearers,
+            'activeOrderWearers' => $activeWearers,
+            'personalOrderWearer' => $personalWearer,
+            'measurementModalWearerName' => $unassignedModalWearer
+                ? null
+                : ($modalWearer && ! $modalWearer->is_personal
+                ? $modalWearer->name
+                : $selectedCustomer?->name),
+            'unassignedModalWearer' => $unassignedModalWearer,
+            'reassignmentReason' => $this->order && $selectedCustomer?->id === $this->order->customer_id
+                ? app(OrderWearerAssignments::class)->reassignmentBlock($this->order)
+                : null,
         ])->title($this->getTitle());
     }
 }

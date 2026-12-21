@@ -1,11 +1,11 @@
-<div class="rounded-2xl bg-white dark:bg-zinc-800/50 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50 overflow-hidden">
+<div class="studio-panel studio-panel-flush overflow-hidden">
     <div class="border-b border-zinc-100 dark:border-zinc-700/50 px-5 py-4">
-        <div class="flex items-start justify-between gap-3">
+        <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
                 <h2 class="text-lg font-semibold text-zinc-900 dark:text-white">{{ __('Payment Methods') }}</h2>
             </div>
             <div class="w-40">
-                <flux:select wire:model.live="range" size="sm">
+                <flux:select wire:model.live="range" size="sm" aria-label="{{ __('Payment methods period') }}">
                     @foreach ($this->rangeOptions as $key => $label)
                         <flux:select.option value="{{ $key }}">{{ $label }}</flux:select.option>
                     @endforeach
@@ -92,7 +92,7 @@
                 }
             @endphp
 
-            <div class="relative mx-auto size-56">
+            <div class="relative mx-auto aspect-square w-full max-w-56">
                 <svg viewBox="0 0 {{ $chartSize }} {{ $chartSize }}" class="size-full" role="img" aria-label="{{ __('Payment method distribution chart') }}">
                     <circle
                         cx="{{ $chartCenter }}"
@@ -143,7 +143,7 @@
                 </div>
             </div>
         @else
-            <div class="relative mx-auto size-56">
+            <div class="relative mx-auto aspect-square w-full max-w-56">
                 <div
                     class="size-full rounded-full border border-zinc-200/70 dark:border-zinc-700/70"
                     style="background: {{ $this->distribution['chart_gradient'] }};"
@@ -183,7 +183,7 @@
         @else
             <div class="py-8 text-center">
                 <div class="flex items-center justify-center size-12 rounded-2xl bg-zinc-100 dark:bg-zinc-800 mx-auto mb-3">
-                    <i class="fa-duotone fa-credit-card size-5 text-zinc-400 dark:text-zinc-500"></i>
+                    <x-studio.icon name="payment" class="size-5 text-zinc-400 dark:text-zinc-500" />
                 </div>
                 <p class="text-sm font-medium text-zinc-700 dark:text-zinc-300">{{ __('No payment data') }}</p>
                 <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ __('No payments recorded in this period.') }}</p>

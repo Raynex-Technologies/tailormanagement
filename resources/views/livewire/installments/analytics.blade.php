@@ -1,25 +1,22 @@
 <flux:main class="space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-        <flux:breadcrumbs.item :href="route('installments.dashboard')" wire:navigate>{{ __('Installments') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Analytics') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Installment Analytics')" :subtitle="__('Portfolio-level performance for package-based credit sales.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item :href="route('installments.dashboard')" wire:navigate>{{ __('Installments') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ __('Analytics') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    <div class="rounded-2xl border border-zinc-200/50 bg-white p-6 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-                <h1 class="text-xl font-bold text-zinc-900 dark:text-white">{{ __('Installment Analytics') }}</h1>
-                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Portfolio-level performance for package-based credit sales.') }}</p>
-            </div>
-
+        <x-slot:actions>
             @can('reports.export')
                 <flux:button wire:click="export" variant="primary" size="sm">
                     <i class="fa-duotone fa-download mr-1.5 size-4"></i>
                     {{ __('Export CSV') }}
                 </flux:button>
             @endcan
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     <div class="rounded-2xl border border-zinc-200/50 bg-white p-5 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">

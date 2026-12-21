@@ -3,6 +3,7 @@
 namespace App\Livewire\Payments;
 
 use App\Models\Branch;
+use App\Models\Order;
 use App\Models\OrderPayment;
 use App\Services\Orders\OrderPaymentCorrectionService;
 use App\Support\Livewire\NormalizesMoneyInputs;
@@ -80,11 +81,11 @@ class Index extends Component
     {
         abort_unless(auth()->user()->can('payments.view'), 403);
 
-        if ($this->dateFrom === '') {
+        if ($this->search === '' && $this->dateFrom === '') {
             $this->dateFrom = now()->startOfMonth()->toDateString();
         }
 
-        if ($this->dateTo === '') {
+        if ($this->search === '' && $this->dateTo === '') {
             $this->dateTo = now()->endOfMonth()->toDateString();
         }
 
@@ -255,8 +256,9 @@ class Index extends Component
 
         if ($this->search !== '') {
             $search = trim($this->search);
-            $query->whereHas('order', function (Builder $orderQuery) use ($search) {
-                $orderQuery->where('order_no', 'like', "%{$search}%");
+            $query->where(function (Builder $query) use ($search) {
+                $query->where('order_payments.reference', 'like', "%{$search}%")
+                    ->orWhereHas('order', fn (Builder $orderQuery) => $orderQuery->where('order_no', 'like', "%{$search}%"));
             });
         }
 
@@ -278,6 +280,27 @@ class Index extends Component
     protected function paymentActionQuery(): Builder
     {
         return app(OrderPaymentCorrectionService::class)->queryForActor(auth()->user());
+    }
+
+    protected function matchingOrder(): ?Order
+    {
+        $search = trim($this->search);
+        $actor = auth()->user();
+
+        if ($search === '' || ! $actor->can('orders.view_financials')) {
+            return null;
+        }
+
+        $order = Order::query()
+            ->when(! $actor->isGlobalAdmin(), fn (Builder $query) => $query->where('branch_id', $actor->branch_id ?? 0))
+            ->when($actor->isGlobalAdmin() && $this->branchFilter !== '', fn (Builder $query) => $query->where('branch_id', (int) $this->branchFilter))
+            ->where('order_no', $search)
+            ->withSum('payments', 'amount')
+            ->first();
+
+        return $order && $actor->can('viewFinancials', $order) && $actor->can('viewPayments', $order)
+            ? $order
+            : null;
     }
 
     public function render()
@@ -304,6 +327,7 @@ class Index extends Component
             'payments' => $payments,
             'stats' => $stats,
             'branches' => $branches,
+            'matchingOrder' => $this->matchingOrder(),
             'canEditAmounts' => $this->canEditAmounts(),
             'canVoidPayments' => PaymentPermissions::canVoid(auth()->user()),
             'historyPayment' => $this->showHistoryModal && $this->historyPaymentId

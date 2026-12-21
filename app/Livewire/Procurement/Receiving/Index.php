@@ -30,7 +30,7 @@ class Index extends Component
 
     public function render()
     {
-        $query = PurchaseOrder::with(['supplier', 'items'])
+        $query = PurchaseOrder::with(['supplier', 'items', 'branch'])
             ->whereIn('status', [
                 PurchaseOrderStatus::Sent,
                 PurchaseOrderStatus::PartiallyReceived,

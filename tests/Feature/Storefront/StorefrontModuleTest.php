@@ -38,6 +38,7 @@ class StorefrontModuleTest extends TestCase
     {
         parent::setUp();
 
+        config(['modules.storefront.enabled' => true]);
         BranchContext::clear();
     }
 

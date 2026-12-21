@@ -1,28 +1,22 @@
-<div>
+<div class="studio-workspace">
     <flux:main class="p-0">
-        <div class="mb-6">
-            <flux:breadcrumbs>
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-                <flux:breadcrumbs.item :href="route('inventory.stock')" wire:navigate>{{ __('Inventory') }}</flux:breadcrumbs.item>
-                <flux:breadcrumbs.item>{{ __('Items') }}</flux:breadcrumbs.item>
-            </flux:breadcrumbs>
-        </div>
+        <x-studio.workspace-header :title="__('Inventory Items')" :subtitle="__('Manage inventory items, receive stock, and record adjustments.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                    <flux:breadcrumbs.item :href="route('inventory.stock')" wire:navigate>{{ __('Inventory') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ __('Items') }}</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
 
-        {{-- Page Header --}}
-        <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('Inventory Items') }}</flux:heading>
-                <flux:text class="mt-1 text-zinc-600 dark:text-zinc-400">
-                    {{ __('Manage your inventory items, receive and adjust stock.') }}
-                </flux:text>
-            </div>
-
-            @can('inventory.items.manage')
-                <flux:button variant="primary" icon="plus" wire:click="openCreateModal">
-                    {{ __('New Item') }}
-                </flux:button>
-            @endcan
-        </div>
+            <x-slot:actions>
+                @can('inventory.items.manage')
+                    <flux:button variant="primary" icon="plus" wire:click="openCreateModal">
+                        {{ __('New Item') }}
+                    </flux:button>
+                @endcan
+            </x-slot:actions>
+        </x-studio.workspace-header>
 
         {{-- Flash Messages --}}
         @if (session('success'))
@@ -41,26 +35,26 @@
         <flux:card class="mb-6">
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <flux:input
-                    wire:model.blur.debounce.300ms="search"
-                    placeholder="Search by name or SKU..."
+                    wire:model.live.debounce.300ms="search"
+                    label="{{ __('Search') }}" placeholder="Search by name or SKU..."
                     icon="magnifying-glass"
                 />
 
-                <flux:select wire:model.blur="categoryFilter">
+                <flux:select wire:model.live="categoryFilter" label="{{ __('Category') }}">
                     <flux:select.option value="">All Categories</flux:select.option>
                     @foreach ($categories as $id => $name)
                         <flux:select.option value="{{ $id }}">{{ $name }}</flux:select.option>
                     @endforeach
                 </flux:select>
 
-                <flux:select wire:model.blur="statusFilter">
+                <flux:select wire:model.live="statusFilter" label="{{ __('Status') }}">
                     <flux:select.option value="">All Status</flux:select.option>
                     <flux:select.option value="active">Active</flux:select.option>
                     <flux:select.option value="inactive">Inactive</flux:select.option>
                     <flux:select.option value="low">Low Stock</flux:select.option>
                 </flux:select>
 
-                <flux:select wire:model.blur="perPage">
+                <flux:select wire:model.live="perPage" label="{{ __('Rows') }}">
                     <flux:select.option value="15">15 per page</flux:select.option>
                     <flux:select.option value="25">25 per page</flux:select.option>
                     <flux:select.option value="50">50 per page</flux:select.option>
@@ -70,7 +64,7 @@
 
         {{-- Items Table --}}
         <flux:card>
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto" role="region" tabindex="0" aria-label="{{ __('Inventory items') }}">
                 <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                     <thead>
                         <tr class="text-left text-sm font-semibold text-zinc-900 dark:text-white">
@@ -135,6 +129,7 @@
                                 </td>
                                 <td class="px-4 py-3">
                                     {{ $item->inventoryUnit?->name ?? $item->unit }}
+                                    <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ $item->branch?->name }}</p>
                                 </td>
                                 <td class="px-4 py-3 text-right">@if($item->variant_mode === 'variants'){{ __('From') }} {{ money_tzs($item->variants->where('is_active',true)->map(fn($v)=>$v->stockUnit?->selling_price)->filter(fn($p)=>$p!==null)->min()) }}@else{{ money_tzs($item->simpleStockUnit?->selling_price) }}@endif</td>
                                 <td class="px-4 py-3 text-right">

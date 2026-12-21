@@ -29,8 +29,10 @@ class Index extends Component
     #[Url(as: 'month')]
     public string $month = '';
 
+    #[Url(as: 'orders')]
     public bool $showOrderDue = true;
 
+    #[Url(as: 'bookings')]
     public bool $showBookings = true;
 
     public function mount(): void
@@ -338,7 +340,15 @@ class Index extends Component
                 'extendedProps' => [
                     'type' => 'order_due',
                     'subtitle' => implode(' | ', $subtitleParts),
-                    'url' => ($canOpenOrder && $canResolveOrderRoute) ? route('orders.show', ['order' => $event['id']]) : null,
+                    'url' => ($canOpenOrder && $canResolveOrderRoute) ? route('orders.show', [
+                        'order' => $event['id'],
+                        'calendar' => [
+                            'date' => $this->normalizeDate($this->selectedDate),
+                            'view' => $this->normalizeView($this->view),
+                            'orders' => (int) $this->showOrderDue,
+                            'bookings' => (int) $this->showBookings,
+                        ],
+                    ]) : null,
                 ],
             ];
         })->values();
@@ -392,7 +402,19 @@ class Index extends Component
                 'extendedProps' => [
                     'type' => 'booking',
                     'subtitle' => $event['subtitle'] ?? __('Reserved time slot'),
-                    'url' => null,
+                    'status' => $event['status'] ?? null,
+                    'status_label' => isset($event['status']) ? __(str($event['status'])->headline()->toString()) : null,
+                    'status_tone' => $event['status_tone'] ?? 'neutral',
+                    'url' => isset($event['appointment_id']) ? route('admin.appointments.index', [
+                        'appointment' => $event['appointment_id'],
+                        'date' => $date,
+                        'from' => 'calendar',
+                        'calendar_date' => $this->selectedDate,
+                        'calendar_view' => $this->view,
+                        'calendar_month' => $this->month,
+                        'calendar_orders' => (int) $this->showOrderDue,
+                        'calendar_bookings' => (int) $this->showBookings,
+                    ]) : null,
                 ],
             ];
         })->values();

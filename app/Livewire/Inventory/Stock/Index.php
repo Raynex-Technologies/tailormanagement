@@ -4,7 +4,6 @@ namespace App\Livewire\Inventory\Stock;
 
 use App\Models\InventoryCategory;
 use App\Models\InventoryItem;
-use App\Models\InventoryStock;
 use App\Models\InventoryTransaction;
 use App\Services\Inventory\StockMovementService;
 use App\Support\Livewire\NormalizesMoneyInputs;
@@ -87,6 +86,11 @@ class Index extends Component
     }
 
     public function updatedStockFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedPerPage(): void
     {
         $this->resetPage();
     }
@@ -207,11 +211,12 @@ class Index extends Component
 
         // Get stock items with their details
         $stocks = InventoryItem::query()
-            ->with(['category', 'stock', 'physicalStocks'])
+            ->with(['category', 'branch', 'stock', 'physicalStocks'])
             ->where('is_active', true)
             ->when($this->search, fn ($q) => $q->where(function ($q) {
                 $q->where('name', 'like', "%{$this->search}%")
-                    ->orWhere('sku', 'like', "%{$this->search}%");
+                    ->orWhere('sku', 'like', "%{$this->search}%")
+                    ->orWhereHas('stockUnits', fn ($units) => $units->where('sku', 'like', "%{$this->search}%"));
             }))
             ->when($this->categoryFilter, fn ($q) => $q->where('inventory_category_id', $this->categoryFilter))
             ->when($this->stockFilter === 'low', fn ($q) => $q->whereHas('physicalStocks', function ($sq) {
@@ -240,14 +245,11 @@ class Index extends Component
             })
             ->count();
 
-        $totalOnHand = InventoryStock::sum('qty_on_hand');
-
         $recentMovements = InventoryTransaction::where('created_at', '>=', now()->subDays(7))->count();
 
         return [
             'total_items' => $totalItems,
             'low_stock_count' => $lowStockCount,
-            'total_on_hand' => $totalOnHand,
             'recent_movements' => $recentMovements,
         ];
     }

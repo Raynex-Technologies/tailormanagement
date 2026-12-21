@@ -1,19 +1,13 @@
-<div>
+<div class="studio-workspace">
     <flux:main class="p-0">
-        <div class="mb-6">
-            <flux:breadcrumbs>
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-                <flux:breadcrumbs.item>{{ __('Stock Requests') }}</flux:breadcrumbs.item>
-            </flux:breadcrumbs>
-        </div>
-
-        {{-- Page Header --}}
-        <div class="mb-6">
-            <flux:heading size="xl">{{ __('Stock Requests Inbox') }}</flux:heading>
-            <flux:text class="mt-1 text-zinc-600 dark:text-zinc-400">
-                {{ __('Review and fulfill stock requests from orders.') }}
-            </flux:text>
-        </div>
+        <x-studio.workspace-header :title="__('Stock Requests Inbox')" :subtitle="__('Review and fulfill stock requests from orders.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                    <flux:breadcrumbs.item>{{ __('Stock Requests') }}</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
+        </x-studio.workspace-header>
 
         {{-- Status Tabs --}}
         <div class="mb-6 flex flex-wrap gap-2">
@@ -62,32 +56,32 @@
 
         {{-- Filters --}}
         <flux:card class="mb-6">
-            <div class="flex items-center gap-4">
-                <div class="flex-1">
+            <div class="flex flex-wrap items-end gap-3">
+                <div class="min-w-0 flex-1 basis-56">
                     <flux:input
-                        wire:model.blur="search"
-                        placeholder="Search by order number, customer, or requester..."
+                        wire:model.live.debounce.300ms="search" label="{{ __('Search') }}"
+                        placeholder="{{ __('Request number, order or customer') }}"
                         icon="magnifying-glass"
                     />
                 </div>
-                <flux:select wire:model.blur="perPage" class="w-24">
+                <flux:select wire:model.live="perPage" label="{{ __('Rows') }}" class="w-24">
                     <flux:select.option value="15">15</flux:select.option>
                     <flux:select.option value="25">25</flux:select.option>
                     <flux:select.option value="50">50</flux:select.option>
                 </flux:select>
                 <flux:button size="sm" variant="ghost" wire:click="clearFilters" title="Clear Filters">
-                    <x-icon name="close" class="size-4" />
+                    {{ __('Reset') }}
                 </flux:button>
             </div>
         </flux:card>
 
         {{-- Requests Table --}}
         <flux:card>
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="{{ __('Stock requests inbox') }}">
                 <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                     <thead>
                         <tr class="text-left text-sm font-semibold text-zinc-900 dark:text-white">
-                            <th class="px-4 py-3">{{ __('Order') }}</th>
+                            <th class="px-4 py-3">{{ __('Request / Order') }}</th>
                             <th class="px-4 py-3">{{ __('Customer') }}</th>
                             <th class="px-4 py-3 text-center">{{ __('Items') }}</th>
                             <th class="px-4 py-3 text-center">{{ __('Status') }}</th>
@@ -103,15 +97,14 @@
                             @endphp
                             <tr class="text-sm text-zinc-700 dark:text-zinc-300" wire:key="request-{{ $request->id }}">
                                 <td class="px-4 py-3">
-                                    <a href="{{ route('orders.show', $request->order) }}" class="font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400" wire:navigate>
-                                        {{ $request->order?->order_no ?? 'N/A' }}
-                                    </a>
+                                    <a href="{{ route('store.stock-requests.show', $request) }}" class="studio-link whitespace-nowrap font-semibold" wire:navigate>{{ $request->reference_label }}</a>
+                                    <p class="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{{ $request->order?->order_no ?? __('Order unrecorded') }} &middot; {{ $request->branch?->name }}</p>
                                 </td>
                                 <td class="px-4 py-3">
                                     {{ $request->order?->customer?->name ?? 'N/A' }}
                                 </td>
                                 <td class="px-4 py-3 text-center">
-                                    <flux:badge size="sm">{{ $request->items->count() }}</flux:badge>
+                                    <flux:badge size="sm">{{ $request->items_count }}</flux:badge>
                                 </td>
                                 <td class="px-4 py-3 text-center">
                                     <flux:badge color="{{ $statusColor }}">
@@ -128,11 +121,9 @@
                                     <flux:button
                                         size="sm"
                                         variant="ghost"
-                                        icon="eye"
                                         :href="route('store.stock-requests.show', $request)"
                                         wire:navigate
-                                        title="View / Review"
-                                    />
+                                    >{{ __('View Request') }}</flux:button>
                                 </td>
                             </tr>
                         @empty

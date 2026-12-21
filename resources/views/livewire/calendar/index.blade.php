@@ -216,19 +216,10 @@
                     eventsEndpoint: config.eventsEndpoint,
                     fullCalendarBootstrapUrl: config.fullCalendarBootstrapUrl,
                     isSyncingFromCalendar: false,
+                    loadingCalendar: false,
 
-                    async init() {
+                    init() {
                         this.calendarTitle = this.formatFallbackTitle(this.selectedDate);
-
-                        try {
-                            await this.ensureFullCalendarBundle();
-                            this.mountCalendar();
-                        } catch (error) {
-                            this.loadError = this.formatClientError('Unable to initialize calendar.', error);
-                            console.error('Calendar initialization failed.', error);
-                            return;
-                        }
-
                         this.$watch('showOrderDue', () => this.refetchEvents());
                         this.$watch('showBookings', () => this.refetchEvents());
                         this.$watch('selectedDate', (value) => {
@@ -245,6 +236,26 @@
 
                             this.syncViewFromWire(value);
                         });
+                        this.startDesktopCalendar();
+                    },
+
+                    async startDesktopCalendar() {
+                        if (this.calendar || this.loadingCalendar || !window.matchMedia('(min-width: 768px)').matches) return;
+
+                        this.loadingCalendar = true;
+                        try {
+                            await this.ensureFullCalendarBundle();
+                            if (this.$refs.calendar?.isConnected) this.mountCalendar();
+                        } catch (error) {
+                            this.loadError = this.formatClientError('Unable to initialize calendar.', error);
+                            console.error('Calendar initialization failed.', error);
+                        } finally {
+                            this.loadingCalendar = false;
+                        }
+                    },
+
+                    destroy() {
+                        this.calendar?.destroy();
                     },
 
                     async ensureFullCalendarBundle() {
@@ -395,6 +406,7 @@
                             params.set('show_bookings', this.showBookings ? '1' : '0');
                             params.set('date', this.selectedDate || '');
                             params.set('view', this.appView || 'weekly');
+                            params.set('month', this.$wire.month || '');
 
                             const response = await fetch(`${this.eventsEndpoint}?${params.toString()}`, {
                                 method: 'GET',
@@ -576,7 +588,7 @@
                         title.textContent = arg.event.title || '';
                         wrap.appendChild(title);
 
-                        const subtitle = arg.event.extendedProps?.subtitle;
+                        const subtitle = [arg.event.extendedProps?.subtitle, arg.event.extendedProps?.status_label].filter(Boolean).join(' · ');
                         if (subtitle && arg.view.type !== 'dayGridMonth') {
                             const sub = document.createElement('div');
                             sub.className = 'fc-event-subtitle';
@@ -760,12 +772,12 @@
 @php
     $sidebar = $this->sidebarMonthData;
     $selectedEvents = $this->selectedDateEvents;
-    $nextEvent = $selectedEvents[0] ?? null;
+    $agendaDate = \Illuminate\Support\Carbon::parse($selectedDate);
     $access = $this->accessData;
 @endphp
 
 <div
-    class="space-y-6"
+    class="studio-workspace space-y-6"
     data-full-calendar-module
     x-data="window.tailorCalendarModule({
         selectedDate: @entangle('selectedDate').live,
@@ -777,16 +789,13 @@
         eventsEndpoint: @js(route('calendar.events')),
         fullCalendarBootstrapUrl: @js(\Illuminate\Support\Facades\Vite::asset('resources/js/app.js')),
     })"
-    x-init="init()"
+    x-on:resize.window.debounce.200ms="startDesktopCalendar()"
 >
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('Calendar') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Calendar')" :subtitle="__('See order due dates and appointments in one schedule.')" />
 
     <div class="grid gap-6 xl:grid-cols-[19rem_minmax(0,1fr)]">
         <div class="space-y-4 min-w-0">
-            <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-4 lg:p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
+            <div class="studio-panel hidden md:block">
                 <div class="flex items-center justify-between">
                     <h2 class="text-lg font-semibold text-zinc-900 dark:text-white">{{ $sidebar['month_label'] }}</h2>
                     <div class="flex items-center gap-1">
@@ -839,12 +848,10 @@
                                             $stateClasses .= ' text-zinc-400 dark:text-zinc-500';
                                         }
 
-                                        if ($day['is_today'] && $day['is_selected']) {
-                                            $stateClasses .= ' ring-2 ring-blue-500 dark:ring-blue-400';
-                                        } elseif ($day['is_selected']) {
-                                            $stateClasses .= ' ring-2 ring-blue-300 dark:ring-blue-500';
+                                        if ($day['is_selected']) {
+                                            $stateClasses .= ' ring-2 ring-(--studio-focus)';
                                         } elseif ($day['is_today']) {
-                                            $stateClasses .= ' ring-2 ring-lime-500 dark:ring-lime-400';
+                                            $stateClasses .= ' ring-1 ring-(--studio-rule)';
                                         }
                                     @endphp
 
@@ -853,6 +860,7 @@
                                         wire:click="selectDate('{{ $day['date'] }}')"
                                         class="group flex h-10 w-full items-center justify-center"
                                         title="{{ $day['date'] }}"
+                                        aria-pressed="{{ $day['is_selected'] ? 'true' : 'false' }}"
                                     >
                                         <span
                                             class="relative flex size-8 items-center justify-center rounded-full text-xs font-semibold transition {{ $stateClasses }}"
@@ -872,43 +880,65 @@
                 </div>
             </div>
 
-            <div class="rounded-2xl p-4 shadow-sm border border-teal-200/70 dark:border-teal-800/50" style="background-color: #0f8b8d;">
-                <p class="text-xs uppercase tracking-wide text-white/80">{{ __('Selected date') }}</p>
-
-                @if ($nextEvent)
-                    <p class="mt-2 text-lg font-semibold text-white">{{ $nextEvent['title'] }}</p>
-                    <p class="mt-1 text-sm text-white/85">
-                        {{ isset($nextEvent['allDay']) && $nextEvent['allDay'] ? __('All day') : \Illuminate\Support\Str::replace('T', ' ', $nextEvent['start']) }}
-                    </p>
-                    @if (! empty($nextEvent['extendedProps']['subtitle']))
-                        <p class="mt-2 text-xs text-white/75">{{ $nextEvent['extendedProps']['subtitle'] }}</p>
-                    @endif
-                @else
-                    <p class="mt-2 text-lg font-semibold text-white">{{ __('No events selected') }}</p>
-                    <p class="mt-1 text-sm text-white/85">{{ __('Choose a date to preview events.') }}</p>
-                @endif
-            </div>
-
-            <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-4 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
+            <div class="studio-panel">
                 <div class="mb-3 flex items-center justify-between">
                     <h3 class="text-lg font-semibold text-zinc-900 dark:text-white">{{ __('Filters') }}</h3>
                 </div>
 
                 <div class="space-y-2.5 text-sm text-zinc-600 dark:text-zinc-300">
                     <label class="flex items-center gap-2">
-                        <input type="checkbox" wire:model.live="showOrderDue" class="rounded border-zinc-300 text-teal-600 focus:ring-teal-500" />
+                        <input type="checkbox" wire:model.live="showOrderDue" @checked($showOrderDue && $access['can_view_order_dates']) @disabled(! $access['can_view_order_dates']) class="rounded accent-(--tm-accent)" />
                         <span>{{ __('Order due dates') }}</span>
                     </label>
 
                     <label class="flex items-center gap-2">
-                        <input type="checkbox" wire:model.live="showBookings" class="rounded border-zinc-300 text-violet-600 focus:ring-violet-500" />
+                        <input type="checkbox" wire:model.live="showBookings" @checked($showBookings) class="rounded accent-(--tm-accent)" />
                         <span>{{ __('Booking slots') }}</span>
                     </label>
                 </div>
             </div>
+
+            <section class="studio-panel space-y-3" aria-labelledby="calendar-agenda" data-calendar-agenda>
+                <div>
+                    <h2 id="calendar-agenda" class="font-semibold">{{ __('Day agenda') }}</h2>
+                    <p class="studio-muted text-sm" aria-live="polite">{{ $agendaDate->translatedFormat('l, j M Y') }}</p>
+                </div>
+                <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 md:hidden">
+                    <flux:button variant="outline" class="min-h-11" icon="chevron-left" :aria-label="__('Previous day')" wire:click="selectDate('{{ $agendaDate->copy()->subDay()->toDateString() }}')" />
+                    <flux:input type="date" wire:model.live="selectedDate" :value="$selectedDate" :aria-label="__('Agenda date')" class="min-w-0" />
+                    <flux:button variant="outline" class="min-h-11" icon="chevron-right" :aria-label="__('Next day')" wire:click="selectDate('{{ $agendaDate->copy()->addDay()->toDateString() }}')" />
+                </div>
+                @if ($access['requires_branch_selection'])
+                    <p class="studio-muted text-sm">{{ __('Select a branch to view calendar events.') }}</p>
+                @else
+                    <ul class="divide-y divide-(--studio-rule)">
+                        @forelse ($selectedEvents as $event)
+                            @php($isOrderDue = $event['extendedProps']['type'] === 'order_due')
+                            <li class="space-y-1 py-3 [overflow-wrap:anywhere]" wire:key="agenda-{{ $event['id'] }}">
+                                <x-studio.status :tone="$event['extendedProps']['status_tone'] ?? 'neutral'">
+                                    {{ $isOrderDue ? __('Order due') : ($event['extendedProps']['status_label'] ?? __('Fitting or booking')) }}
+                                </x-studio.status>
+                                @if (! $isOrderDue)
+                                    <span class="studio-muted text-xs tabular-nums">{{ \Illuminate\Support\Carbon::parse($event['start'])->format('H:i') }}–{{ \Illuminate\Support\Carbon::parse($event['end'])->format('H:i') }}</span>
+                                @endif
+                                <div class="text-sm font-semibold">
+                                    @if ($event['extendedProps']['url'])
+                                        <a class="studio-link" href="{{ $event['extendedProps']['url'] }}" wire:navigate>{{ $event['title'] }}</a>
+                                    @else
+                                        {{ $event['title'] }}
+                                    @endif
+                                </div>
+                                <p class="studio-muted text-xs">{{ $event['extendedProps']['subtitle'] }}</p>
+                            </li>
+                        @empty
+                            <li class="studio-muted py-2 text-sm">{{ __('No events match the selected date and filters.') }}</li>
+                        @endforelse
+                    </ul>
+                @endif
+            </section>
         </div>
 
-        <div class="space-y-4 min-w-0">
+        <div class="hidden min-w-0 space-y-4 md:block">
             <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-4 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
                 <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
                     <div class="flex items-center gap-1.5">
@@ -921,7 +951,7 @@
                             <i class="fa-duotone fa-chevron-left text-xs"></i>
                         </button>
 
-                        <h1 class="text-xl font-bold text-zinc-900 dark:text-white" x-text="calendarTitle"></h1>
+                        <h2 class="text-lg font-semibold" x-text="calendarTitle"></h2>
 
                         <button
                             type="button"
@@ -949,24 +979,15 @@
                                     @click="setView('{{ $mode }}')"
                                     class="rounded-lg px-2.5 py-1 text-xs font-medium transition"
                                     :class="appView === '{{ $mode }}'
-                                        ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-700 dark:text-white'
-                                        : 'text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
+                                        ? 'bg-(--studio-accent-tint) text-(--studio-text)'
+                                        : 'studio-muted'"
+                                    :aria-pressed="appView === '{{ $mode }}'"
                                 >
                                     {{ $label }}
                                 </button>
                             @endforeach
                         </div>
 
-                        <button
-                            type="button"
-                            disabled
-                            title="{{ __('Create event will be enabled with booking management.') }}"
-                            class="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-zinc-700 opacity-70 dark:text-zinc-100"
-                            style="background: linear-gradient(135deg, #f4d35e 0%, #f7c948 100%);"
-                        >
-                            <i class="fa-duotone fa-plus text-[10px]"></i>
-                            {{ __('Create Event') }}
-                        </button>
                     </div>
                 </div>
             </div>

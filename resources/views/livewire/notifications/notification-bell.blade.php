@@ -29,7 +29,7 @@
         aria-haspopup="dialog"
         :aria-expanded="open.toString()"
     >
-        <i class="fa-duotone fa-bell text-lg"></i>
+        <x-studio.icon name="bell" class="text-lg" />
 
         {{-- Unread Badge --}}
         @if($this->unreadCount > 0)
@@ -100,7 +100,7 @@
                 </div>
             @empty
                 <div class="px-4 py-8 text-center">
-                    <i class="fa-duotone fa-bell mx-auto text-4xl text-zinc-300 dark:text-zinc-600"></i>
+                    <x-studio.icon name="bell" class="mx-auto text-4xl text-zinc-300 dark:text-zinc-600" />
                     <p class="mt-2 text-sm text-zinc-500 dark:text-zinc-400">No notifications yet</p>
                 </div>
             @endforelse
@@ -119,7 +119,7 @@
             </template>
 
             <p x-cloak x-show="browserPermission === 'granted'" class="text-sm text-emerald-700 dark:text-emerald-300" role="status">
-                <i class="fa-duotone fa-circle-check mr-1" aria-hidden="true"></i>
+                <x-studio.icon name="done" class="mr-1" />
                 {{ __('Browser notifications enabled') }}
             </p>
             <p x-cloak x-show="browserPermission === 'denied'" class="text-sm text-amber-700 dark:text-amber-300" role="status">

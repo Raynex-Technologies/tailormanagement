@@ -213,6 +213,28 @@ class InvoiceUiUpgradeTest extends TestCase
         $this->get(route('invoices.show', $hidden))->assertNotFound();
     }
 
+    public function test_invoice_payment_event_refreshes_amounts_and_confirms_the_saved_payment(): void
+    {
+        $user = $this->actingAsRole('branch_manager', $this->branch);
+        $invoice = $this->createInvoice($this->branch, 'Counter Client', 100000);
+        $component = Livewire::test(InvoiceShow::class, ['invoice' => $invoice])
+            ->assertSeeHtml('data-record-payment-trigger');
+
+        $payment = OrderPayment::create([
+            'branch_id' => $this->branch->id,
+            'order_id' => $invoice->order_id,
+            'amount' => 40000,
+            'received_by' => $user->id,
+        ]);
+
+        $component->dispatch('invoice-payment-recorded', paymentId: $payment->id + 1)
+            ->assertDontSee('Payment recorded successfully.');
+
+        $component->dispatch('invoice-payment-recorded', paymentId: $payment->id)
+            ->assertSee('Payment recorded successfully.')
+            ->assertViewHas('financialSummary', fn (array $summary): bool => $summary['balance'] === 60000.0);
+    }
+
     public function test_invoice_kpi_permission_is_available_in_role_management(): void
     {
         $this->actingAsRole('admin', $this->branch);

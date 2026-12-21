@@ -1,18 +1,17 @@
 <flux:main class="space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-        <flux:breadcrumbs.item :href="route('installments.dashboard')" wire:navigate>{{ __('Installments') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item :href="route('installments.plans.index')" wire:navigate>{{ __('Plans') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Create Plan') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Create Installment Plan')" :subtitle="__('Assign a customer to a package and generate the repayment schedule automatically.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item :href="route('installments.dashboard')" wire:navigate>{{ __('Installments') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item :href="route('installments.plans.index')" wire:navigate>{{ __('Plans') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ __('Create Plan') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+    </x-studio.workspace-header>
 
     <div class="grid gap-6 xl:grid-cols-[1fr_0.95fr]">
         <div class="space-y-6">
-            <div class="rounded-2xl border border-zinc-200/50 bg-white p-6 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">
-                <h1 class="text-xl font-bold text-zinc-900 dark:text-white">{{ __('Create Installment Plan') }}</h1>
-                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Assign a customer to a package and generate the repayment schedule automatically.') }}</p>
-            </div>
-
             <form wire:submit="save" class="space-y-6">
                 <div class="rounded-2xl border border-zinc-200/50 bg-white p-6 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">
                     <div class="grid gap-4 md:grid-cols-2">

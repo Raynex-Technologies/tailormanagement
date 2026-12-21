@@ -56,6 +56,11 @@ class OrderStockRequest extends Model
         return $this->hasMany(OrderStockRequestItem::class);
     }
 
+    public function getReferenceLabelAttribute(): string
+    {
+        return __('Request #:id', ['id' => $this->id]);
+    }
+
     // ============================================
     // Scopes
     // ============================================
@@ -86,6 +91,8 @@ class OrderStockRequest extends Model
         }
 
         return $query->where(function ($q) use ($term) {
+            $reference = ltrim(trim($term), '#');
+
             $q->whereHas('order', function ($oq) use ($term) {
                 $oq->where('order_no', 'like', "%{$term}%")
                     ->orWhereHas('customer', function ($cq) use ($term) {
@@ -96,6 +103,10 @@ class OrderStockRequest extends Model
             ->orWhereHas('requester', function ($rq) use ($term) {
                 $rq->where('name', 'like', "%{$term}%");
             });
+
+            if (ctype_digit($reference)) {
+                $q->orWhere($q->getModel()->getQualifiedKeyName(), (int) $reference);
+            }
         });
     }
 

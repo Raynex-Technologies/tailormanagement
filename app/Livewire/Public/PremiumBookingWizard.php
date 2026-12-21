@@ -58,6 +58,7 @@ class PremiumBookingWizard extends Component
     #[Locked]
     public ?int $verifiedOrderId = null;
 
+    #[Locked]
     public ?int $branchId = null;
 
     public ?int $garmentCategoryId = null;
@@ -78,6 +79,9 @@ class PremiumBookingWizard extends Component
 
     public ?string $confirmationNumber = null;
 
+    #[Locked]
+    public ?string $appointmentOutcome = null;
+
     public function mount(): void
     {
         $this->wizardToken = (string) str()->uuid();
@@ -88,7 +92,10 @@ class PremiumBookingWizard extends Component
     public function chooseService(string $service): void
     {
         abort_unless(array_key_exists($service, $this->services()), 404);
-        $this->resetWizardAfterService();
+        if ($this->service !== $service) {
+            $this->resetWizardAfterService();
+            $this->branchId = Branch::query()->active()->orderBy('name')->value('id');
+        }
         $this->service = $service;
         $this->stage = 'contact';
     }
@@ -96,6 +103,12 @@ class PremiumBookingWizard extends Component
     public function sendContactCode(BookingVerificationService $verification): void
     {
         $this->validateContact();
+        if ($verification->verified($this->wizardToken, 'contact', $this->phone)) {
+            $this->stage = $this->service === 'new_custom_order' ? 'customize' : 'order_lookup';
+
+            return;
+        }
+
         $state = $verification->issue($this->wizardToken, 'contact', $this->phone, $this->branchId);
         $this->verificationRetryAt = (int) $state['retry_at'];
         $this->stage = 'contact_verification';
@@ -111,7 +124,14 @@ class PremiumBookingWizard extends Component
 
     public function resendContactCode(BookingVerificationService $verification): void
     {
-        $verification->forget($this->wizardToken, 'contact');
+        $existing = $verification->state($this->wizardToken, 'contact');
+        if ((int) ($existing['retry_at'] ?? 0) > now()->timestamp) {
+            $this->addError('verificationCode', __('Wait a moment before requesting a new code. You can use the code already sent.'));
+
+            return;
+        }
+
+        $this->resetValidation('verificationCode');
         $this->sendContactCode($verification);
     }
 
@@ -130,6 +150,14 @@ class PremiumBookingWizard extends Component
         }
 
         $this->branchId = $order->branch_id;
+        if ($verification->verified($this->wizardToken, 'order', $order->customer->phone, ['order_id' => $order->id])) {
+            $this->verifiedOrderId = $order->id;
+            $this->stage = 'schedule';
+            $this->refreshSlots();
+
+            return;
+        }
+
         $state = $verification->issue($this->wizardToken, 'order', $order->customer->phone, $order->branch_id, ['order_id' => $order->id]);
         $this->verifiedOrderId = $order->id;
         $this->verificationRetryAt = (int) $state['retry_at'];
@@ -160,7 +188,11 @@ class PremiumBookingWizard extends Component
             'appointmentDate' => ['required', 'date', 'after_or_equal:today'],
             'selectedSlot' => ['required', 'string'],
         ]);
-        abort_unless($this->selectedSlotData(), 422, __('That appointment slot is no longer available.'));
+        if (! $this->selectedSlotData()) {
+            $this->recoverSlot();
+
+            return;
+        }
         $this->stage = 'review';
     }
 
@@ -186,6 +218,10 @@ class PremiumBookingWizard extends Component
 
     public function submit(CreateOnlineBookingAction $action, BookingVerificationService $verification): void
     {
+        if ($this->stage !== 'review') {
+            return;
+        }
+
         $this->assertContactVerified($verification);
         $slot = null;
         if ($this->service === 'new_custom_order') {
@@ -194,11 +230,13 @@ class PremiumBookingWizard extends Component
             $this->assertOrderVerified($verification);
             $slot = $this->selectedSlotData();
             if (! $slot) {
-                throw ValidationException::withMessages(['selectedSlot' => __('That appointment slot is no longer available.')]);
+                $this->recoverSlot();
+
+                return;
             }
         }
 
-        $booking = $action->execute([
+        $data = [
             'booking_type' => $this->service,
             'branch_id' => $this->branchId,
             'customer_name' => trim($this->fullName),
@@ -215,21 +253,35 @@ class PremiumBookingWizard extends Component
                 'scheduled_end_at' => $slot['end_at'],
                 'customer_note' => filled($this->notes) ? trim($this->notes) : null,
             ] : null,
-        ]);
+        ];
+
+        try {
+            $booking = $action->execute($data);
+        } catch (ValidationException $exception) {
+            if (! isset($exception->errors()['selectedSlot'])) {
+                throw $exception;
+            }
+
+            $this->recoverSlot();
+
+            return;
+        }
 
         BookingSubmitted::dispatch($booking);
         $this->confirmationNumber = $booking->booking_number;
+        $this->appointmentOutcome = $booking->appointment?->status;
         $this->stage = 'complete';
     }
 
     public function back(): void
     {
+        $this->resetValidation();
         $this->stage = match ($this->stage) {
             'contact' => 'service',
             'contact_verification' => 'contact',
-            'customize', 'order_lookup' => 'contact_verification',
+            'customize', 'order_lookup' => 'contact',
             'order_verification' => 'order_lookup',
-            'schedule' => 'order_verification',
+            'schedule' => 'order_lookup',
             'review' => $this->service === 'new_custom_order' ? 'customize' : 'schedule',
             default => $this->stage,
         };
@@ -255,6 +307,8 @@ class PremiumBookingWizard extends Component
             'categories' => GarmentCategory::query()->where('is_active', true)->orderBy('sort_order')->get(),
             'fabricVariants' => FabricVariant::query()->with('fabric')->where('is_active', true)->whereHas('fabric', fn ($query) => $query->where('is_active', true)->when($this->garmentCategoryId, fn ($fabric) => $fabric->whereHas('garmentCategories', fn ($categories) => $categories->whereKey($this->garmentCategoryId))))->orderBy('sort_order')->get(),
             'groups' => $groups,
+            'branchName' => $this->branchId ? Branch::query()->whereKey($this->branchId)->value('name') : null,
+            'timezone' => AppointmentAvailabilityService::DEFAULT_TIMEZONE,
             'selectedSlotLabel' => collect($this->availableSlots)->firstWhere('start_at', $this->selectedSlot)['label'] ?? null,
         ]);
     }
@@ -318,6 +372,14 @@ class PremiumBookingWizard extends Component
         $this->refreshSlots();
 
         return collect($this->availableSlots)->first(fn ($slot) => ($slot['available'] ?? false) && $slot['start_at'] === $this->selectedSlot);
+    }
+
+    private function recoverSlot(): void
+    {
+        $this->stage = 'schedule';
+        $this->selectedSlot = '';
+        $this->refreshSlots();
+        $this->addError('selectedSlot', __('That time is no longer available. Choose another time. Your other answers were saved.'));
     }
 
     private function maskPhone(string $phone): string

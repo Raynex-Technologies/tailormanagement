@@ -1,6 +1,6 @@
 <div
-    class="flex min-h-screen flex-col bg-zinc-100 p-3 dark:bg-zinc-950 lg:h-screen lg:overflow-hidden"
-    x-on:pos-scan-ready.window="$nextTick(() => document.getElementById('itemSearch')?.focus())"
+    class="studio-workspace flex min-h-dvh flex-col bg-zinc-100 p-3 dark:bg-zinc-950 lg:h-dvh lg:overflow-hidden"
+    x-on:pos-scan-ready.window="requestAnimationFrame(() => $refs.itemSearchArea.querySelector('input')?.focus())"
     x-on:open-pos-receipt.window="window.open($event.detail.url, '_blank', 'noopener')"
 >
     @if (session('success'))
@@ -20,31 +20,50 @@
     <div class="mb-3 flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <h1 class="text-xl font-bold tracking-tight text-zinc-950 dark:text-white sm:text-2xl">{{ __('Point of Sale') }}</h1>
-            <p class="text-sm text-zinc-500">{{ __('Search items, build the cart, and complete payment.') }}</p>
         </div>
-        <div class="flex items-center gap-2">
-            <span class="rounded-full bg-white px-3 py-1.5 text-sm font-medium text-zinc-600 shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:ring-zinc-800">
-                {{ now()->format('M d, Y H:i') }}
-            </span>
+        <div class="flex flex-wrap items-center gap-2">
+            @if (module_enabled('inventory'))
+                @can('viewAny', \App\Models\PosSale::class)
+                    <flux:button size="sm" variant="ghost" icon="receipt-percent" :href="route('inventory.sales.index')" wire:navigate>
+                        {{ __('Sales & Receipts') }}
+                    </flux:button>
+                @endcan
+            @endif
+            <flux:button size="sm" variant="ghost" icon="home" :href="route('dashboard')" wire:navigate>
+                {{ __('Dashboard') }}
+            </flux:button>
         </div>
     </div>
 
+    <nav class="sticky top-0 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-zinc-200 bg-white p-2 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 lg:hidden" aria-label="{{ __('Sale sections') }}">
+        <flux:button size="sm" variant="ghost" href="#itemSearch" x-on:click.prevent="$refs.itemSearchArea.querySelector('input')?.focus()">
+            {{ __('Scan / Search') }}
+        </flux:button>
+        <flux:button size="sm" variant="ghost" href="#pos-cart">
+            {{ __('Cart') }} ({{ count($cart) }})
+        </flux:button>
+        <flux:button size="sm" variant="outline" href="#pos-checkout" class="ml-auto">
+            {{ __('Checkout') }} · {{ money_tzs($this->total) }}
+        </flux:button>
+    </nav>
+
     <div class="grid min-h-0 flex-1 gap-4 lg:grid-cols-12">
         <section class="flex min-h-0 flex-col rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-900 lg:col-span-8">
-            <div class="shrink-0 border-b border-zinc-200 p-3 dark:border-zinc-800">
+            <div class="shrink-0 scroll-mt-28 border-b border-zinc-200 p-3 dark:border-zinc-800" x-ref="itemSearchArea">
                 <flux:label for="itemSearch">{{ __('Item Search') }}</flux:label>
                 <flux:input
                     id="itemSearch"
                     wire:model.live.debounce.200ms="itemSearch"
                     wire:keydown.enter.prevent="addFirstSearchMatch($event.target.value)"
                     icon="magnifying-glass"
+                    class="scroll-mt-28"
                     placeholder="Scan barcode or search item name, SKU, or category..."
                     autofocus
                 />
                 @error('itemSearch') <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ $message }}</p> @enderror
             </div>
 
-            <div class="min-h-0 flex-1 overflow-y-auto p-3">
+            <div class="max-h-[42dvh] min-h-0 flex-1 overflow-y-auto p-3 lg:max-h-none" role="region" aria-label="{{ __('Item results') }}" tabindex="0">
                 <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                     @forelse ($items as $item)
                         @php
@@ -153,7 +172,7 @@
 
             <div class="p-3">
                 <div class="mb-3 flex items-center justify-between">
-                    <h2 class="text-base font-semibold text-zinc-950 dark:text-white">{{ __('Cart') }}</h2>
+                    <h2 id="pos-cart" tabindex="-1" class="scroll-mt-28 text-base font-semibold text-zinc-950 dark:text-white">{{ __('Cart') }}</h2>
                     @if ($cart)
                         <button
                             type="button"
@@ -161,7 +180,7 @@
                             wire:confirm="{{ __('Clear the current cart?') }}"
                             class="text-sm font-medium text-red-600 hover:text-red-700 dark:text-red-400"
                         >
-                            {{ __('Empty') }}
+                            {{ __('Clear cart') }}
                         </button>
                     @endif
                 </div>
@@ -212,6 +231,7 @@
             </div>
 
             <form wire:submit="completeSale" class="space-y-3 border-t border-zinc-200 p-3 dark:border-zinc-800">
+                <h2 id="pos-checkout" tabindex="-1" class="scroll-mt-28 text-base font-semibold">{{ __('Checkout') }}</h2>
                 <div class="space-y-2 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-950">
                     <div class="flex justify-between text-sm">
                         <span class="text-zinc-500">{{ __('Subtotal') }}</span>
@@ -220,10 +240,6 @@
                     <div class="grid grid-cols-2 gap-3">
                         <x-money-input wire:model.blur="discountAmount" min="0" step="0.01" label="{{ __('Discount') }}" />
                         <x-money-input wire:model.blur="taxAmount" min="0" step="0.01" label="{{ __('Tax') }}" />
-                    </div>
-                    <div class="flex justify-between border-t border-zinc-200 pt-3 text-lg font-bold dark:border-zinc-700">
-                        <span>{{ __('Total') }}</span>
-                        <span class="font-mono">{{ money_tzs($this->total) }}</span>
                     </div>
                 </div>
 
@@ -250,6 +266,10 @@
                     <span class="font-mono text-xl font-bold">{{ money_tzs($this->changeDue) }}</span>
                 </div>
 
+                <div class="flex flex-wrap justify-between gap-2 border-t border-zinc-200 pt-3 text-lg font-bold dark:border-zinc-700">
+                    <span>{{ __('Total') }}</span>
+                    <span class="tabular-nums" data-pos-sale-total>{{ money_tzs($this->total) }}</span>
+                </div>
                 <flux:button
                     type="submit"
                     variant="primary"
@@ -292,7 +312,7 @@
         </form>
     </flux:modal>
 
-    <flux:modal wire:model="showReceiptModal" class="w-full max-w-xl">
+    <flux:modal wire:model="showReceiptModal" class="w-full max-w-xl" x-on:close="$dispatch('pos-scan-ready')">
         @if ($completedSale)
             <div class="space-y-4">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -300,9 +320,12 @@
                         <flux:heading size="lg">{{ __('Receipt') }} {{ $completedSale->sale_number }}</flux:heading>
                         <flux:text class="text-zinc-500">{{ __('Sale completed. Print the receipt or continue selling from this screen.') }}</flux:text>
                     </div>
-                    <div class="flex gap-2">
+                    <div class="flex flex-wrap gap-2">
                         <flux:button type="button" variant="ghost" wire:click="$set('showReceiptModal', false)">
-                            {{ __('Close') }}
+                            {{ __('New Sale') }}
+                        </flux:button>
+                        <flux:button variant="outline" :href="route('pos.sales.show', $completedSale)" target="_blank">
+                            {{ __('Open Receipt') }}
                         </flux:button>
                         <flux:button type="button" variant="primary" icon="printer" onclick="window.print()">
                             {{ __('Print') }}
@@ -383,8 +406,12 @@
             }
 
             .pos-receipt-slip {
-                width: 80mm;
+                width: min(100%, 80mm);
                 filter: none;
+            }
+
+            .pos-receipt-body {
+                padding: 3mm 4mm;
             }
         }
     </style>

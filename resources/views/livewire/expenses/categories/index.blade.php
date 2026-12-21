@@ -1,12 +1,21 @@
 <flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item href="{{ route('expenses.index') }}" wire:navigate>{{ __('Expenses') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Categories') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Expense Categories')" :subtitle="__('Manage expense categories for organizing expenses.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item href="{{ route('expenses.index') }}" wire:navigate>{{ __('Expenses') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ __('Categories') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    {{-- Flash Messages --}}
+        <x-slot:actions>
+            <flux:button variant="primary" wire:click="openCreateModal">
+                <x-icon name="add" class="mr-1 size-4" />
+                {{ __('New Category') }}
+            </flux:button>
+        </x-slot:actions>
+    </x-studio.workspace-header>
+
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle">
             {{ session('success') }}
@@ -18,20 +27,6 @@
             {{ session('error') }}
         </flux:callout>
     @endif
-
-    {{-- Header --}}
-    <flux:card>
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('Expense Categories') }}</flux:heading>
-                <flux:text class="text-zinc-500">{{ __('Manage expense categories for organizing expenses.') }}</flux:text>
-            </div>
-            <flux:button variant="primary" wire:click="openCreateModal">
-                <x-icon name="add" class="mr-1 size-4" />
-                {{ __('New Category') }}
-            </flux:button>
-        </div>
-    </flux:card>
 
     {{-- Search --}}
     <flux:card>

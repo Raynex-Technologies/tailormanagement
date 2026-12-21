@@ -3,6 +3,8 @@
 namespace App\Jobs;
 
 use App\Contracts\WhatsAppProvider;
+use App\Data\WhatsApp\TemplateDefinition;
+use App\Models\CustomerMessageAction;
 use App\Models\WhatsappMessage;
 use App\Services\WhatsApp\WhatsappMessageLifecycle;
 use App\Services\WhatsApp\WhatsAppPhoneNormalizer;
@@ -81,7 +83,26 @@ class SendWhatsappMessage implements ShouldQueue
 
                 return;
             }
-            $result = $provider->sendTemplate($integration, $recipient, (string) ($snapshot[config('twilio.active') ? 'twilio_content_sid' : 'template_name'] ?? ''), (string) ($snapshot['language'] ?? ''), $snapshot['components'] ?? []);
+            if (config('twilio.active') && ($failure = app(\App\Services\WhatsApp\WhatsAppService::class)->queuedNotificationFailure($message, $template))) {
+                $message->update(['status' => 'failed', 'failure_code' => $failure, 'failed_at' => now()]);
+                $message->smsLog()->update(['status' => 'skipped', 'skip_reason' => $failure]);
+
+                return;
+            }
+            $components = $snapshot['components'] ?? [];
+            if (config('twilio.active') && ($action = ($definition = TemplateDefinition::fromArray($template->only(['components'])))->customerAction())) {
+                $token = isset($snapshot['action_token']) ? \Illuminate\Support\Facades\Crypt::decryptString($snapshot['action_token']) : '';
+                $grant = CustomerMessageAction::query()->where('token_digest', hash('sha256', $token))
+                    ->where('branch_id', $message->branch_id)->where('customer_id', $message->customer_id)
+                    ->where('phone', $message->phone)->where('action', $action)->first();
+                if (! $grant || ! app(\App\Services\WhatsApp\CustomerMessageActions::class)->subject($grant)) {
+                    $this->failMessage($message, 'customer_action_unavailable', 'The customer action expired or its record changed.');
+
+                    return;
+                }
+                $components[$definition->actionVariable()] = $token;
+            }
+            $result = $provider->sendTemplate($integration, $recipient, (string) ($snapshot[config('twilio.active') ? 'twilio_content_sid' : 'template_name'] ?? ''), (string) ($snapshot['language'] ?? ''), $components);
         } else {
             $result = $provider->sendText($integration, $recipient, (string) $message->body);
         }

@@ -5,6 +5,8 @@ namespace App\Livewire\Orders;
 use App\Enums\OrderStatus;
 use App\Events\OrderStatusChanged;
 use App\Models\Order;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -27,7 +29,9 @@ class Board extends Component
     public int $perColumn = 10;
 
     public int $newOffset = 0;
+
     public int $inProgressOffset = 0;
+
     public int $readyOffset = 0;
 
     public function updatedSearch(): void
@@ -63,6 +67,7 @@ class Board extends Component
 
         if (! $order) {
             $this->pushToast('danger', 'Order not found.');
+
             return;
         }
 
@@ -84,6 +89,7 @@ class Board extends Component
 
         if (! $order) {
             $this->pushToast('danger', 'Order not found.');
+
             return;
         }
 
@@ -91,6 +97,7 @@ class Board extends Component
 
         if (! $newStatus || ! in_array($newStatus, self::BOARD_STATUSES, true)) {
             $this->pushToast('danger', 'Invalid destination column.');
+
             return;
         }
 
@@ -99,7 +106,9 @@ class Board extends Component
                 return;
             }
 
-            $this->pushToast('success', "Order {$order->order_no} moved to {$newStatus->label()}.");
+            $this->pushToast('success', __('Order :order moved to :stage.', ['order' => $order->order_no, 'stage' => $newStatus->label()]));
+        } catch (AuthorizationException) {
+            $this->pushToast('danger', __('You cannot move this order.'));
         } catch (Throwable $exception) {
             report($exception);
             $this->pushToast('danger', 'Unable to move this order.');
@@ -111,7 +120,8 @@ class Board extends Component
         $user = auth()->user();
 
         $query = Order::query()
-            ->with(['customer'])
+            ->with(['customer', 'lines:id,order_id,item_name,wearer_name_snapshot,assigned_tailor_id'])
+            ->when($user->can('orders.view_financials'), fn ($query) => $query->withSum('payments', 'amount'))
             ->search($this->search);
 
         // For tailors, show only their assigned orders
@@ -143,6 +153,7 @@ class Board extends Component
         $readyOrders = $readyQuery->latest()->limit($this->perColumn + $this->readyOffset)->get();
 
         return view('livewire.orders.board', [
+            'boardStatuses' => self::BOARD_STATUSES,
             'newOrders' => $newOrders,
             'newCount' => $newCount,
             'newHasMore' => $newCount > count($newOrders),
@@ -157,28 +168,30 @@ class Board extends Component
 
     protected function transitionOrderStatus(Order $order, OrderStatus $newStatus, string $ability): bool
     {
-        $this->authorize($ability, $order);
+        return DB::transaction(function () use ($order, $newStatus, $ability): bool {
+            $current = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $this->authorize('view', $current);
+            $this->authorize($ability, $current);
 
-        if ($order->status === $newStatus) {
-            $this->pushToast('warning', 'Order is already in that column.');
+            if ($current->status === $newStatus) {
+                $this->pushToast('warning', __('Order is already in that column.'));
 
-            return false;
-        }
+                return false;
+            }
 
-        if (! $order->canTransitionTo($newStatus)) {
-            $this->pushToast('danger', 'Invalid status transition.');
+            if (! $current->canTransitionTo($newStatus)) {
+                $this->pushToast('danger', __('Invalid status transition.'));
 
-            return false;
-        }
+                return false;
+            }
 
-        $oldStatus = $order->status;
+            $oldStatus = $current->status;
+            $actor = auth()->user();
+            $current->update(['status' => $newStatus]);
+            DB::afterCommit(fn () => event(new OrderStatusChanged($current, $oldStatus, $newStatus, $actor)));
 
-        $order->update(['status' => $newStatus]);
-        $order->refresh();
-
-        event(new OrderStatusChanged($order, $oldStatus, $newStatus, auth()->user()));
-
-        return true;
+            return true;
+        });
     }
 
     protected function pushToast(string $variant, string $text): void

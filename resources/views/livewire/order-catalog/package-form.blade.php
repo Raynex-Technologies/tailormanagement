@@ -1,25 +1,30 @@
 <div class="mx-auto max-w-7xl space-y-5">
-    <section class="rounded-2xl p-5 text-white shadow-lg sm:p-6" style="background: linear-gradient(135deg, var(--tm-hero) 0%, color-mix(in srgb, var(--tm-hero) 88%, #ffffff 12%) 100%);" data-theme-hero data-orders-workspace-header data-workspace-breadcrumb-accent="secondary">
-        <div class="flex items-center justify-between gap-4">
-            <div>
-                <flux:breadcrumbs class="mb-5 text-white/70">
-                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
-                    <flux:breadcrumbs.item :href="route('orders.index')" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Orders') }}</flux:breadcrumbs.item>
-                    <flux:breadcrumbs.item :href="route('order-catalog.index', ['tab' => 'packages'])" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Order Catalog') }}</flux:breadcrumbs.item>
-                    <flux:breadcrumbs.item class="!text-white">{{ $templateId ? __('Edit Package') : __('New Package') }}</flux:breadcrumbs.item>
-                </flux:breadcrumbs>
-                <div class="mt-2 flex flex-wrap items-center gap-3"><h1 class="text-2xl font-semibold">{{ $templateId ? __('Edit Package') : __('New Package') }}</h1>@if ($templateId)<span class="rounded-full bg-white/10 px-2.5 py-1 text-xs text-white/70">{{ $code }} · {{ __('Revision :revision', ['revision' => $revision]) }}</span>@endif</div>
-                <p class="mt-1 text-sm text-white/65">{{ __('Build a reusable commercial package from garments, services and branch inventory products.') }}</p>
-            </div>
-            <a href="{{ route('order-catalog.index', ['tab' => 'packages']) }}" wire:navigate class="rounded-xl p-2 text-white/70 hover:bg-white/10 hover:text-white" aria-label="{{ __('Close') }}"><i class="fa-solid fa-xmark text-xl"></i></a>
-        </div>
-    </section>
+    <x-studio.workspace-header :title="$templateId ? __('Edit Package') : __('New Package')" :subtitle="__('Build a reusable commercial package from garments, services and branch inventory products.')" data-orders-workspace-header>
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item :href="route('orders.index')" wire:navigate>{{ __('Orders') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item :href="route('order-catalog.index', ['tab' => 'packages'])" wire:navigate>{{ __('Order Catalog') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $templateId ? __('Edit Package') : __('New Package') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+
+        <x-slot:meta>
+            @if ($templateId)
+                <span>{{ $code }} &middot; {{ __('Revision :revision', ['revision' => $revision]) }}</span>
+            @endif
+        </x-slot:meta>
+
+        <x-slot:actions>
+            <a href="{{ route('order-catalog.index', ['tab' => 'packages']) }}" wire:navigate class="studio-hero-icon-button inline-flex size-9 items-center justify-center rounded-lg" aria-label="{{ __('Close') }}"><i class="fa-solid fa-xmark text-xl"></i></a>
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     <form wire:submit="save" class="space-y-5">
         <section class="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-zinc-900 sm:p-6">
             <div class="flex items-center gap-3"><span class="flex size-8 items-center justify-center rounded-lg bg-lime-100 font-bold text-lime-700 dark:bg-lime-400/10">A</span><h2 class="font-semibold text-zinc-900 dark:text-white">{{ __('Package Details') }}</h2></div>
             <div class="mt-5 grid gap-5 md:grid-cols-2">
-                <div class="md:col-span-2"><flux:input wire:model="name" label="{{ __('Name') }}" required />@error('name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
+                <div class="md:col-span-2"><flux:input wire:model.live.blur="name" label="{{ __('Name') }}" required />@error('name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
                 <div class="md:col-span-2"><flux:textarea wire:model="description" label="{{ __('Description') }}" rows="3" /></div>
                 <div class="md:col-span-2">
                     <label class="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-200">{{ __('Cover image') }}</label>
@@ -77,9 +82,36 @@
             </div>
         </section>
 
+        <x-orders.catalog-preview>
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <p class="font-semibold wrap-anywhere">{{ filled($name) ? $name : __('Unnamed package') }}</p>
+                <p class="font-medium tabular-nums">{{ money_currency($pricingSummary['package_price']) }}</p>
+            </div>
+            <ul class="mt-2 divide-y divide-zinc-200 dark:divide-white/10">
+                @forelse ($components as $component)
+                    <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+                        <span class="font-medium wrap-anywhere">
+                            {{ $component['name'] }}
+                            @if ($component['source_archived'])
+                                <flux:badge size="sm" color="amber">{{ __('Archived source') }}</flux:badge>
+                            @endif
+                        </span>
+                        <span>
+                            {{ (float) $component['minimum_quantity'] > 0 ? __('Required') : __('Optional') }} ?
+                            {{ __('Default :quantity', ['quantity' => $component['default_quantity']]) }} ?
+                            {{ __('Min :quantity', ['quantity' => $component['minimum_quantity']]) }} ?
+                            {{ filled($component['maximum_quantity'] ?? null) ? __('Max :quantity', ['quantity' => $component['maximum_quantity']]) : __('No maximum') }}
+                        </span>
+                    </li>
+                @empty
+                    <li class="py-2">{{ __('Add components to preview the package.') }}</li>
+                @endforelse
+            </ul>
+        </x-orders.catalog-preview>
+
         <section class="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-zinc-900" data-form-actions="package-template">
             <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div class="flex items-center gap-3"><span class="flex size-8 items-center justify-center rounded-lg bg-lime-100 font-bold text-lime-700 dark:bg-lime-400/10">C</span><div><h2 class="text-sm font-semibold">{{ __('Package Pricing') }}</h2><p class="text-xs text-zinc-500">{{ __('Calculated exactly from default quantities and component prices.') }}</p></div></div>
+                <div class="flex items-center gap-3"><div><h2 class="text-sm font-semibold">{{ __('Package Pricing') }}</h2><p class="text-xs text-zinc-500">{{ __('Calculated exactly from default quantities and component prices.') }}</p></div></div>
                 <div class="grid gap-3 text-left sm:grid-cols-3 sm:gap-4 sm:text-right"><div><span class="block text-xs text-zinc-500">{{ __('Standard Value') }}</span><strong>{{ money_currency($pricingSummary['standard_value']) }}</strong></div><div><span class="block text-xs text-zinc-500">{{ __('Package Price') }}</span><strong>{{ money_currency($pricingSummary['package_price']) }}</strong></div><div><span class="block text-xs text-zinc-500">{{ (float) $pricingSummary['difference'] >= 0 ? __('Customer Saves') : __('Price Difference') }}</span><strong class="{{ (float) $pricingSummary['difference'] >= 0 ? 'text-emerald-600' : 'text-amber-600' }}">{{ money_currency(abs((float) $pricingSummary['difference'])) }}</strong></div></div>
                 <div class="grid gap-2 sm:grid-flow-col sm:auto-cols-max sm:justify-end"><flux:button :href="route('order-catalog.index', ['tab' => 'packages'])" wire:navigate variant="ghost" class="w-full sm:w-auto">{{ __('Cancel') }}</flux:button><flux:button type="submit" variant="primary" icon="check" class="w-full sm:w-auto">{{ $templateId ? __('Save Package') : __('Create Package') }}</flux:button></div>
             </div>

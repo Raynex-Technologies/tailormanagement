@@ -8,7 +8,6 @@ use App\Models\OfficeAvailabilityWindow;
 use App\Models\OfficeUnavailabilityPeriod;
 use App\Services\Appointments\AppointmentAvailabilityService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
-use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -159,8 +158,15 @@ class Index extends Component
         $this->authorize('manage', OfficeAvailabilityWindow::class);
         abort_unless(in_array($field, ['default_duration_minutes', 'buffer_before_minutes', 'buffer_after_minutes', 'requires_approval', 'is_public', 'is_active'], true), 403);
 
-        $type = AppointmentType::query()->findOrFail($typeId);
-        $type->forceFill([$field => $value])->save();
+        $rule = match ($field) {
+            'default_duration_minutes' => ['required', 'integer', 'min:5'],
+            'buffer_before_minutes', 'buffer_after_minutes' => ['required', 'integer', 'min:0'],
+            default => ['required', 'boolean'],
+        };
+        $validated = validator([$field => $value], [$field => $rule])->validate();
+
+        AppointmentType::query()->findOrFail($typeId)->forceFill($validated)->save();
+        session()->flash('success', __('Appointment type updated.'));
     }
 
     public function resetWindow(): void
@@ -181,7 +187,7 @@ class Index extends Component
 
     public function render()
     {
-        $previewSlots = $this->previewAppointmentTypeId
+        $previewSlots = $this->tab === 'preview' && $this->previewAppointmentTypeId && $this->previewDate
             ? app(AppointmentAvailabilityService::class)->slots($this->previewBranchId, $this->previewAppointmentTypeId, $this->previewDate)
             : collect();
 
@@ -191,6 +197,7 @@ class Index extends Component
             'windows' => OfficeAvailabilityWindow::query()->with(['branch', 'appointmentType'])->orderBy('day_of_week')->orderBy('start_time')->get(),
             'blocks' => OfficeUnavailabilityPeriod::query()->with(['branch', 'appointmentType'])->latest('starts_at')->limit(50)->get(),
             'previewSlots' => $previewSlots,
+            'timezone' => AppointmentAvailabilityService::DEFAULT_TIMEZONE,
             'days' => [1 => 'Monday', 2 => 'Tuesday', 3 => 'Wednesday', 4 => 'Thursday', 5 => 'Friday', 6 => 'Saturday', 7 => 'Sunday'],
         ])->title(__('Availability Settings'));
     }

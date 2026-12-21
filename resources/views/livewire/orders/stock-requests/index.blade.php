@@ -1,30 +1,28 @@
-<div>
+<div class="studio-workspace">
     <flux:main class="p-0">
-        {{-- Page Header --}}
-        <div class="mb-6">
-            <flux:breadcrumbs>
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-                <flux:breadcrumbs.item :href="route('orders.index')" wire:navigate>Orders</flux:breadcrumbs.item>
-                <flux:breadcrumbs.item :href="route('orders.show', $order)" wire:navigate>{{ $order->order_no }}</flux:breadcrumbs.item>
-                <flux:breadcrumbs.item>Stock Requests</flux:breadcrumbs.item>
-            </flux:breadcrumbs>
+        <x-studio.workspace-header :title="__('Stock Requests')" :subtitle="__('Request materials for this order and track what has been issued.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                    <flux:breadcrumbs.item :href="route('orders.index')" wire:navigate>Orders</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item :href="route('orders.show', $order)" wire:navigate>{{ $order->order_no }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>Stock Requests</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
 
-            <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <flux:heading size="xl">Stock Requests</flux:heading>
-                    <flux:text class="mt-1 text-zinc-600 dark:text-zinc-400">
-                        Order: {{ $order->order_no }} <span aria-hidden="true">&bull;</span> Customer: {{ $order->customer?->name ?? 'N/A' }}
-                    </flux:text>
-                </div>
+            <x-slot:meta>
+                Order: {{ $order->order_no }} <span aria-hidden="true">&bull;</span> Customer: {{ $order->customer?->name ?? 'N/A' }}
+            </x-slot:meta>
 
+            <x-slot:actions>
                 @if ($canCreate)
                     <flux:button variant="primary" wire:click="openNewRequestModal">
                         <x-icon name="add" class="mr-1 size-4" />
                         New Request
                     </flux:button>
                 @endif
-            </div>
-        </div>
+            </x-slot:actions>
+        </x-studio.workspace-header>
 
         {{-- Flash Messages --}}
         @if (session('success'))
@@ -42,7 +40,8 @@
                 <flux:card wire:key="request-{{ $request->id }}">
                     <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div class="flex-1">
-                            <div class="flex items-center gap-3">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-semibold">{{ $request->reference_label }}</span>
                                 <flux:badge color="{{ $statusColor }}">
                                     {{ $request->status->label() }}
                                 </flux:badge>
@@ -68,61 +67,34 @@
                             @endif
                         </div>
 
+                        <div class="flex flex-wrap gap-2">
+                            @can('view', $request)
+                                <flux:button size="sm" variant="outline" :href="route('store.stock-requests.show', $request)" wire:navigate>
+                                    {{ __('Open Store Request') }}
+                                </flux:button>
+                            @endcan
                         <flux:button
                             size="sm"
                             variant="ghost"
-                            wire:click="viewRequest({{ $request->id }})"
+                            wire:click="viewRequest({{ $request->id }})" aria-expanded="{{ $viewingRequestId === $request->id ? 'true' : 'false' }}"
                         >
-                            <x-icon name="{{ $viewingRequestId === $request->id ? 'expand_less' : 'expand_more' }}" class="size-4" />
+                            {{ $viewingRequestId === $request->id ? __('Hide Items') : __('View Items') }}
                         </flux:button>
+                        </div>
                     </div>
 
                     {{-- Request Items (Expandable) --}}
                     @if ($viewingRequestId === $request->id)
                         <div class="mt-4 border-t border-zinc-200 pt-4 dark:border-zinc-700">
-                            <div class="overflow-x-auto custom-scrollbar-light">
-                                <table class="w-full min-w-[620px] text-sm">
-                                    <thead>
-                                    <tr class="text-left text-zinc-600 dark:text-zinc-400">
-                                        <th class="pb-2">Item</th>
-                                        <th class="pb-2 text-center">Available</th>
-                                        <th class="pb-2 text-center">Requested</th>
-                                        <th class="pb-2 text-center">Approved</th>
-                                        <th class="pb-2 text-center">Issued</th>
-                                    </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
-                                    @foreach ($request->items as $item)
-                                        <tr>
-                                            <td class="py-2">
-                                                <span class="font-medium text-zinc-900 dark:text-white">
-                                                    {{ $item->item_name ?? $item->inventoryItem?->name ?? 'Unknown' }} @if($item->variation_description)<span class="block text-sm">{{ $item->variation_description }} / {{ $item->sku }}</span>@endif @if($item->selection_warning)<span class="block text-sm text-amber-700 dark:text-amber-300">{{ $item->selection_warning }}</span>@endif
-                                                </span>
-                                                @if ($item->note)
-                                                    <span class="ml-2 text-xs text-zinc-500">({{ $item->note }})</span>
-                                                @endif
-                                            </td>
-                                            <td class="py-2 text-center">
-                                                {{ number_format($item->available_stock, 2) }}
-                                            </td>
-                                            <td class="py-2 text-center">{{ number_format($item->qty_requested, 2) }}</td>
-                                            <td class="py-2 text-center">
-                                                {{ $item->qty_approved !== null ? number_format($item->qty_approved, 0) : 'N/A' }}
-                                            </td>
-                                            <td class="py-2 text-center">
-                                                @if ($item->qty_issued > 0)
-                                                    <span class="text-green-600 dark:text-green-400">
-                                                        {{ number_format($item->qty_issued, 2) }}
-                                                    </span>
-                                                @else
-                                                    N/A
-                                                @endif
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
+                            <ul class="divide-y divide-zinc-200 dark:divide-zinc-700">
+                                @foreach ($request->items as $item)
+                                    <li class="grid gap-2 py-3">
+                                        <x-inventory.item-identity :name="$item->item_name ?? $item->inventoryItem?->name ?? __('Historical item')"
+                                            :variation="$item->variation_description" :sku="$item->sku ?? $item->inventoryItem?->sku" :warning="$item->selection_warning" />
+                                        <x-inventory.request-quantities :item="$item" />
+                                    </li>
+                                @endforeach
+                            </ul>
                         </div>
                     @endif
                 </flux:card>
@@ -250,8 +222,9 @@
                                 <div class="lg:w-28">
                                     <flux:input
                                         wire:model="requestItems.{{ $index }}.qty_requested"
+                                        :label="filled($item['unit'] ?? null) ? __('Quantity (:unit)', ['unit' => $item['unit']]) : __('Quantity')"
                                         type="number"
-                                        min="1"
+                                        min="0.01"
                                         step="0.01"
                                         placeholder="Qty"
                                     />
@@ -293,7 +266,7 @@
                     <flux:button variant="ghost" wire:click="$set('showNewRequestModal', false)">
                         Cancel
                     </flux:button>
-                    <flux:button variant="primary" wire:click="createRequest">
+                    <flux:button variant="primary" wire:click="createRequest" wire:loading.attr="disabled" wire:target="createRequest">
                         Submit Request
                     </flux:button>
                 </div>

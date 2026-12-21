@@ -1,26 +1,11 @@
 <flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('Purchase Orders') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Purchase Orders')" :subtitle="__('Manage purchase orders to suppliers.')" />
 
-    {{-- Flash Messages --}}
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle">
             {{ session('success') }}
         </flux:callout>
     @endif
-
-    {{-- Header --}}
-    <flux:card>
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('Purchase Orders') }}</flux:heading>
-                <flux:text class="text-zinc-500">{{ __('Manage purchase orders to suppliers.') }}</flux:text>
-            </div>
-        </div>
-    </flux:card>
 
     {{-- Filters --}}
     <flux:card>

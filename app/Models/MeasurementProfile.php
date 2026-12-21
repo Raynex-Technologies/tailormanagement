@@ -14,6 +14,7 @@ class MeasurementProfile extends Model
 {
     protected $fillable = [
         'customer_id',
+        'customer_wearer_id',
         'lineage_uuid',
         'revision',
         'is_current',
@@ -60,6 +61,11 @@ class MeasurementProfile extends Model
         return $this->belongsTo(Customer::class);
     }
 
+    public function wearer(): BelongsTo
+    {
+        return $this->belongsTo(CustomerWearer::class, 'customer_wearer_id');
+    }
+
     public function values(): HasMany
     {
         return $this->hasMany(MeasurementValue::class);
@@ -78,6 +84,21 @@ class MeasurementProfile extends Model
     public function scopeCurrent(Builder $query): Builder
     {
         return $query->where('is_current', true);
+    }
+
+    public function scopePersonal(Builder $query): Builder
+    {
+        return $query->where('profile_name', 'Default')->personalOrUnlinked();
+    }
+
+    public function scopePersonalOrUnlinked(Builder $query): Builder
+    {
+        return $query->where(function (Builder $query): void {
+            $query->whereNull('customer_wearer_id')
+                ->orWhereHas('wearer', fn (Builder $wearers): Builder => $wearers
+                    ->where('is_personal', true)
+                    ->whereColumn('customer_wearers.customer_id', 'measurement_profiles.customer_id'));
+        });
     }
 
     public function orderedValues(): Collection

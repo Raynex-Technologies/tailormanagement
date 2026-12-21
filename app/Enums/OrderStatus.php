@@ -35,6 +35,17 @@ enum OrderStatus: string
         };
     }
 
+    public function icon(): string
+    {
+        return match ($this) {
+            self::New => 'thread',
+            self::InProgress => 'scissors',
+            self::Ready => 'delivery-delay-01',
+            self::Delivered, self::Completed => 'checkmark-badge-01',
+            self::Cancelled => 'calendar-x',
+        };
+    }
+
     public static function values(): array
     {
         return array_column(self::cases(), 'value');

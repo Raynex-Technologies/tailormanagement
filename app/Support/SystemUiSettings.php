@@ -9,13 +9,13 @@ use Throwable;
 
 class SystemUiSettings
 {
-    public const DEFAULT_PRIMARY = '#111827';
+    public const DEFAULT_PRIMARY = '#FFFFFF';
 
     public const DEFAULT_SECONDARY_1 = '#FE6328';
 
     public const DEFAULT_SECONDARY_2 = '#A3E635';
 
-    public const CACHE_KEY = 'system-ui-settings:colors';
+    public const CACHE_KEY = 'system-ui-settings:colors:v2';
 
     public static function defaults(): array
     {
@@ -59,12 +59,26 @@ class SystemUiSettings
     public static function foreground(?string $color): string
     {
         $hex = self::normalize($color) ?? self::DEFAULT_PRIMARY;
-        $red = hexdec(substr($hex, 1, 2));
-        $green = hexdec(substr($hex, 3, 2));
-        $blue = hexdec(substr($hex, 5, 2));
-        $luminance = (($red * 299) + ($green * 587) + ($blue * 114)) / 1000;
+        $luminance = self::relativeLuminance($hex);
 
-        return $luminance >= 150 ? '#111827' : '#FFFFFF';
+        if (($luminance + 0.05) / (self::relativeLuminance('#111827') + 0.05) >= 4.5) {
+            return '#111827';
+        }
+
+        return 1.05 / ($luminance + 0.05) >= 4.5 ? '#FFFFFF' : '#000000';
+    }
+
+    private static function relativeLuminance(string $hex): float
+    {
+        $linear = static function (string $channel): float {
+            $srgb = hexdec($channel) / 255;
+
+            return $srgb <= 0.04045 ? $srgb / 12.92 : (($srgb + 0.055) / 1.055) ** 2.4;
+        };
+
+        return 0.2126 * $linear(substr($hex, 1, 2))
+            + 0.7152 * $linear(substr($hex, 3, 2))
+            + 0.0722 * $linear(substr($hex, 5, 2));
     }
 
     public static function normalize(?string $color): ?string
@@ -90,6 +104,8 @@ class SystemUiSettings
         $sidebarForeground = self::foreground($colors['primary']);
         $actionForeground = self::foreground($colors['secondary_1']);
         $accentForeground = self::foreground($colors['secondary_2']);
+        $actionHoverMix = $actionForeground === '#FFFFFF' ? '#000000' : '#FFFFFF';
+        $accentHoverMix = $accentForeground === '#FFFFFF' ? '#000000' : '#FFFFFF';
 
         return [
             '--tm-sidebar' => $colors['primary'],
@@ -97,10 +113,10 @@ class SystemUiSettings
             '--tm-hero' => $colors['primary'],
             '--tm-hero-foreground' => $sidebarForeground,
             '--tm-primary-action' => $colors['secondary_1'],
-            '--tm-primary-action-hover' => "color-mix(in srgb, {$colors['secondary_1']} 88%, #000000 12%)",
+            '--tm-primary-action-hover' => "color-mix(in srgb, {$colors['secondary_1']} 88%, {$actionHoverMix} 12%)",
             '--tm-primary-action-foreground' => $actionForeground,
             '--tm-accent' => $colors['secondary_2'],
-            '--tm-accent-hover' => "color-mix(in srgb, {$colors['secondary_2']} 86%, #000000 14%)",
+            '--tm-accent-hover' => "color-mix(in srgb, {$colors['secondary_2']} 86%, {$accentHoverMix} 14%)",
             '--tm-accent-foreground' => $accentForeground,
 
             // Backward-compatible aliases for existing templates and integrations.

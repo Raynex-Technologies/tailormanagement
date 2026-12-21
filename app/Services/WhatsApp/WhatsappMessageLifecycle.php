@@ -33,11 +33,15 @@ class WhatsappMessageLifecycle
         $canFail = $status === 'failed'
             && ! in_array($message->status, ['delivered', 'read'], true)
             && ($message->meta_timestamp === null || $at->greaterThanOrEqualTo($message->meta_timestamp));
-        if (($status !== 'failed' && $newRank >= $currentRank) || $canFail) {
+        $confirmedDelivery = in_array($status, ['delivered', 'read'], true);
+        if (($status !== 'failed' && $newRank >= $currentRank) || $canFail || ($confirmedDelivery && $message->status === 'failed')) {
             $updates['status'] = $status;
-        } if ($status === 'failed') {
+        } if ($canFail) {
             $updates['failure_code'] = $failureCode;
             $updates['failure_reason'] = $failureReason;
+        } elseif ($confirmedDelivery) {
+            $updates['failure_code'] = null;
+            $updates['failure_reason'] = null;
         } $message->update($updates);
 
         $logStatus = match ($message->fresh()->status) {
@@ -53,6 +57,8 @@ class WhatsappMessageLifecycle
         }
         if ($logStatus === 'failed') {
             $logUpdates['provider_response'] = json_encode(['error_code' => $failureCode, 'error_message' => $failureReason]);
+        } elseif (in_array($logStatus, ['sent', 'delivered', 'read'], true)) {
+            $logUpdates['provider_response'] = json_encode(['success' => true, 'status' => $message->status]);
         }
         $message->smsLog()->update($logUpdates);
 

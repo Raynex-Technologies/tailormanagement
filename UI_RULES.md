@@ -1,166 +1,30 @@
-# UI Design Rules
+# TailorPro UI rules
 
-Follow these rules when building or modifying any UI in this application.
+Use these rules for new and revised TailorPro screens. [Project rules](AGENTS.md) govern configurable theme settings and implementation priorities. [DESIGN.md](DESIGN.md) shows which Studio and Flux patterns to use.
 
-## Card Patterns
+## Theme and typography
 
-### Primary Container Card
-```html
-<div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-```
-Use for all major content sections. Prefer this over `flux:card` when you need full control over styling. Always add `overflow-hidden` when the card contains charts or dynamically-sized content.
+- Read colors from System UI Settings. Use the Navigation & Page Hero family for branded structural surfaces, Primary Action for the main action, and Application Accent for selection, navigation, breadcrumbs and focus. Use Studio neutral tokens for work surfaces, borders and text.
+- Keep status colors semantic. Use the domain's status and label methods and its existing color mapping where the component supports it. Use named tones for Studio status badges. Keep order stage, payment, priority and deadline readable as separate labeled values.
+- Use the application Inter stack and tabular numerals for amounts, counts and quantities that need to align. Right-align comparable numeric columns and show the relevant currency or unit.
+- Verify light and dark mode with alternate configured colors. Use neutral surfaces and appropriate foreground tokens for legible controls and visual hierarchy.
 
-### Inner Item Card
-```html
-<div class="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-```
-Use for list items inside a container card (order lines, material rows, stock requests). Always use `rounded-xl` (never `rounded-lg`).
+## Surfaces and controls
 
-### KPI / Stat Card (with icon)
-```html
-<div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-    <div class="flex items-start justify-between">
-        <div class="flex items-center justify-center size-11 rounded-xl bg-{color}-50 dark:bg-{color}-900/30">
-            <i class="fa-duotone fa-{icon} size-5 text-{color}-500"></i>
-        </div>
-    </div>
-    <div class="mt-3">
-        <p class="text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">{VALUE}</p>
-        <p class="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">{LABEL}</p>
-    </div>
-</div>
-```
+- Use a shared page heading with a clear task name, branch or record context where it matters, and one primary action. Group related actions beside the record or form they affect.
+- Put search, filters, reset and results context close to a list. Use rows for records with comparable fields, panels for meaningful regions, and cards for independently actionable content. Use a compact summary strip for related figures.
+- Use Flux defaults for form semantics and build on existing Studio wrappers. Keep optional details near the fields or exact record they describe. Give short decisions a dialog and keep dense editing on a page.
+- Place destructive controls in the context of the affected record or confirmation. Give submit actions specific labels, show the pending state during writes, and give corrections, voids and fulfillment actions clear outcomes.
+- Prefer the existing Studio stroke icons in revised workspaces. Keep visible labels on consequential or unfamiliar actions. Give icon-only utilities accessible names and a discovery tooltip. Use decorative icons sparingly.
 
-### Section Card (with icon header)
-```html
-<div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-    <div class="mb-4 flex items-center gap-3">
-        <div class="flex size-10 items-center justify-center rounded-xl bg-{color}-100 dark:bg-{color}-900/30">
-            <i class="fa-duotone fa-{icon} text-{color}-600 dark:text-{color}-400" aria-hidden="true"></i>
-        </div>
-        <h3 class="text-lg font-semibold text-zinc-900 dark:text-white">{TITLE}</h3>
-    </div>
-    <!-- content -->
-</div>
-```
+## Layout and feedback
 
-## Color Usage
+- Let names, date controls, filters and action groups wrap. Apply `min-width: 0` to shrinkable flex or grid children. Give a dense table its own labeled overflow region and keep primary controls within the viewport.
+- Maintain visible keyboard focus, sensible reading order, accessible status messages and focus return after modal dismissal. Provide an equivalent path for drag interactions. Keep frequent controls comfortable to use by touch.
+- Show meaningful loading, filtered-empty, unavailable and validation states. Keep user input after recoverable errors and place the error beside the affected field. Surface the next eligible action after a successful operation.
+- Verify at phone and desktop widths against real routes, with long names and amounts, saved theme variants, and authorized and restricted users. Compare screen and print or PDF output for documents.
 
-### Status Colors — Use Enum Methods
-ALWAYS use `$model->status->color()` or `$model->priority->color()` instead of inline `match()` blocks.
+## Tailoring workflows
 
-```php
-{{-- GOOD --}}
-<flux:badge color="{{ $order->status->color() }}" size="lg">
-
-{{-- BAD — never do this --}}
-@php $color = match($order->status) { ... }; @endphp
-<flux:badge color="{{ $color }}" size="lg">
-```
-
-Enum color mappings (for reference only — always call `->color()`):
-- **OrderStatus**: New=blue, InProgress=amber, Ready=emerald, Delivered=indigo, Completed=green, Cancelled=red
-- **PaymentStatus**: Unpaid=red, Partial=amber, Paid=green
-- **Priority**: Low=zinc, Normal=blue, High=amber, Urgent=red
-- **StockRequestStatus**: Requested=blue, Approved=amber, Declined=red, Fulfilled=green
-
-### Financial Colors
-- Total/Invoice amount: `text-indigo-600 dark:text-indigo-400`
-- Paid/Positive: `text-green-600 dark:text-green-400`
-- Balance Due (> 0): `text-red-600 dark:text-red-400`
-- Balance Due (= 0): `text-green-600 dark:text-green-400`
-- Discount: `text-red-600` (always negative)
-
-### Brand Colors
-- **Tailex Lime** — `#A3E635` / `#84CC16` (gradient) — sidebar active links, brand accent buttons, logo background
-- **Tailex Navy** — `#1E1F2E` / `#252637` (gradient) — sidebar background, order header card, dark surfaces
-- **Tailex Orange** — `#fe6328` — reserved for primary CTA (`flux:button variant="primary"`)
-- **Tailex Cream** — `#FBF6F1` — auth page backgrounds, warm neutral surfaces
-- **Tailex Peach** — `#D4A574` — auth buttons, warm accent (login, decorative elements)
-
-## Icon Conventions
-
-### Library
-Font Awesome 6 Pro **Duotone** (`fa-duotone`). Assets are located in `public/vendor/fontawesome/`. Always use `fa-duotone` for **all** icons — content icons, section headers, KPI cards, inline info rows, empty states, alerts, and sidebar navigation. Never use `fa-duotone`, `fa-regular`, or `fa-light`.
-
-### Always Use Colored Containers
-Never show a bare icon. Wrap in a colored container:
-```html
-<div class="flex items-center justify-center size-{10|11} rounded-xl bg-{color}-50 dark:bg-{color}-900/30">
-    <i class="fa-duotone fa-{icon} size-{4|5} text-{color}-500"></i>
-</div>
-```
-
-### Small Inline Icons (info rows)
-For definition lists and info rows, small icons are acceptable without containers:
-```html
-<i class="fa-duotone fa-calendar size-3.5 text-zinc-400 dark:text-zinc-500"></i>
-```
-
-## Dark Mode
-
-Every visible element MUST have `dark:` variants:
-- Backgrounds: `bg-white` → `dark:bg-zinc-800/50`
-- Inner backgrounds: `bg-zinc-50` → `dark:bg-zinc-800/50`
-- Borders: `border-zinc-200/50` → `dark:border-zinc-700/50`
-- Text primary: `text-zinc-900` → `dark:text-white`
-- Text secondary: `text-zinc-500` → `dark:text-zinc-400`
-- Colored backgrounds: `bg-{color}-50` → `dark:bg-{color}-900/30`
-- Colored text: `text-{color}-600` → `dark:text-{color}-400`
-
-## Spacing & Typography
-
-- Page padding: `p-6` on `flux:main`
-- Section spacing: `space-y-6` between major cards
-- Grid gaps: `gap-4` for stat cards, `gap-6` for main content grids
-- Item spacing within a card: `space-y-3` or `space-y-4`
-- Financial values: always use `font-mono`
-- Large numbers: `text-3xl font-bold tracking-tight`
-
-## Grid Columns
-
-Always add `min-w-0` to CSS Grid column children to prevent content overflow:
-```html
-<div class="grid gap-6 lg:grid-cols-3">
-    <div class="lg:col-span-2 min-w-0 space-y-6">...</div>
-    <div class="lg:col-span-1 min-w-0 space-y-6">...</div>
-</div>
-```
-
-## Empty States
-
-Use this consistent pattern:
-```html
-<div class="py-10 text-center">
-    <div class="flex items-center justify-center size-14 rounded-2xl mx-auto mb-3 bg-zinc-100 dark:bg-zinc-800">
-        <i class="fa-duotone fa-{icon} size-7 text-zinc-400 dark:text-zinc-500"></i>
-    </div>
-    <p class="text-sm font-medium text-zinc-900 dark:text-white">{TITLE}</p>
-    <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{DESCRIPTION}</p>
-</div>
-```
-
-## Action Button Hierarchy
-
-From most to least prominent:
-1. `variant="danger"` — Delete, destructive actions
-2. `variant="primary"` — Mark Completed, main CTA
-3. No variant (default) — Create Delivery Note, secondary actions
-4. `variant="subtle"` — Edit, View, navigational
-5. `variant="ghost"` — Cancel, dismiss
-
-## Alert / Banner Pattern
-
-```html
-<div class="rounded-2xl p-4 border border-{color}-200 dark:border-{color}-800/50 bg-{color}-50 dark:bg-{color}-900/20">
-    <div class="flex items-center gap-3">
-        <div class="flex items-center justify-center size-10 rounded-xl bg-{color}-100 dark:bg-{color}-900/50 shrink-0">
-            <i class="fa-duotone fa-{icon} size-5 text-{color}-500"></i>
-        </div>
-        <div class="flex-1 min-w-0">
-            <p class="font-semibold text-{color}-700 dark:text-{color}-300">{TITLE}</p>
-            <p class="text-sm text-{color}-600 dark:text-{color}-400">{MESSAGE}</p>
-        </div>
-    </div>
-</div>
-```
+- Keep the billing customer easy to identify. Show wearer and measurement source beside the garment. Keep an ordinary order's Self path direct and use the record's established measurement provenance and units.
+- Put promised date and production stage together in work queues. Give payments, priority and deadlines independent labels. Use current branch scope and permissions for data and actions.

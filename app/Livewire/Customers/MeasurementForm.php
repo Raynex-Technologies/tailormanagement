@@ -3,11 +3,13 @@
 namespace App\Livewire\Customers;
 
 use App\Models\Customer;
+use App\Models\CustomerWearer;
 use App\Models\MeasurementField;
 use App\Services\Measurements\CustomerMeasurementProfileService;
 use App\Support\Customers\CustomerAccess;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('layouts.app.sidebar')]
@@ -15,10 +17,17 @@ class MeasurementForm extends Component
 {
     public Customer $customer;
 
+    #[Locked]
+    public ?CustomerWearer $wearer = null;
+
+    #[Locked]
+    public int $expectedRevisionId = 0;
+
     /** @var list<array{measurement_field_id: int, label: string, code: string, value: string, unit: string, archived: bool}> */
     public array $rows = [];
 
     /** @var list<int> */
+    #[Locked]
     public array $initialFieldIds = [];
 
     public string $selectedMeasurementFieldId = '';
@@ -29,18 +38,22 @@ class MeasurementForm extends Component
 
     public bool $isUpdate = false;
 
-    public function mount(Customer $customer, CustomerMeasurementProfileService $service): void
+    public function mount(Customer $customer, CustomerMeasurementProfileService $service, ?int $wearerId = null): void
     {
         CustomerAccess::authorizeManage($customer);
         $this->customer = $customer->load('branch');
+        if ($wearerId !== null) {
+            $this->wearer = $customer->wearers()->whereNull('is_personal')->whereNull('archived_at')->findOrFail($wearerId);
+        }
         $this->measuredAt = now()->toDateString();
 
-        $current = $service->currentFor($customer);
+        $current = $service->currentFor($customer, $this->wearer);
         if (! $current) {
             return;
         }
 
         $this->isUpdate = true;
+        $this->expectedRevisionId = $current->id;
         $this->notes = (string) $current->notes;
         $this->rows = $current->orderedValues()
             ->map(fn ($value): array => [
@@ -134,18 +147,24 @@ class MeasurementForm extends Component
             measuredAt: $validated['measuredAt'],
             recordedBy: auth()->user(),
             notes: $validated['notes'] ?: null,
+            wearer: $this->wearer,
+            expectedRevisionId: $this->expectedRevisionId,
         );
 
         session()->flash(
             'success',
-            $this->isUpdate ? __('Customer measurements updated as a new revision.') : __('Customer measurements recorded.'),
+            $this->isUpdate ? __('Measurements updated as a new revision.') : __('Measurements recorded.'),
         );
 
-        return $this->redirectRoute('customers.show', $this->customer, navigate: true);
+        return $this->redirectRoute('customers.show', [
+            'customer' => $this->customer,
+            'profile' => $this->wearer?->id,
+        ], navigate: true);
     }
 
     public function render()
     {
+        CustomerAccess::authorizeManage($this->customer);
         $includedFieldIds = collect($this->rows)->pluck('measurement_field_id');
 
         return view('livewire.customers.measurement-form', [
@@ -155,6 +174,6 @@ class MeasurementForm extends Component
                 ->orderBy('sort_order')
                 ->orderBy('name')
                 ->get(['id', 'name', 'code', 'default_unit']),
-        ])->title($this->isUpdate ? __('Update Customer Measurements') : __('Record Customer Measurements'));
+        ])->title($this->isUpdate ? __('Update Measurements') : __('Record Measurements'));
     }
 }

@@ -180,7 +180,7 @@ class MetaWhatsAppProductionDeliveryTest extends TestCase
     {
         $this->actingAsRole('admin');
         $integration = $this->integration();
-        $customer = Customer::factory()->for($this->branch)->create(['phone' => 'not-a-phone']);
+        $customer = Customer::factory()->for($this->branch)->create(['phone' => '0712345679']);
         $customer->forceFill(['whatsapp_phone' => '+255712345678'])->saveQuietly();
         $event = WhatsappWebhookEvent::create([
             'whatsapp_integration_id' => $integration->id, 'event_key' => str_repeat('e', 64),

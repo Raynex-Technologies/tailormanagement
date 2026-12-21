@@ -1,32 +1,20 @@
 <flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('Purchase Requests') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
-
-    {{-- Flash Messages --}}
-    @if (session('success'))
-        <flux:callout variant="success" icon="check-circle">
-            {{ session('success') }}
-        </flux:callout>
-    @endif
-
-    {{-- Header --}}
-    <flux:card>
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('Purchase Requests') }}</flux:heading>
-                <flux:text class="text-zinc-500">{{ __('Manage purchase requests for inventory items.') }}</flux:text>
-            </div>
+    <x-studio.workspace-header :title="__('Purchase Requests')" :subtitle="__('Manage purchase requests for inventory items.')">
+        <x-slot:actions>
             @can('procurement.request.create')
                 <flux:button variant="primary" :href="route('procurement.requests.create')" wire:navigate>
                     <x-icon name="add" class="mr-1 size-4" />
                     {{ __('New Request') }}
                 </flux:button>
             @endcan
-        </div>
-    </flux:card>
+        </x-slot:actions>
+    </x-studio.workspace-header>
+
+    @if (session('success'))
+        <flux:callout variant="success" icon="check-circle">
+            {{ session('success') }}
+        </flux:callout>
+    @endif
 
     {{-- Filters --}}
     <flux:card>

@@ -46,6 +46,14 @@ class DashboardTest extends TestCase
         $response->assertDontSeeText('Revenue This Month');
         $response->assertDontSeeText('Expenses This Month');
         $response->assertDontSeeText('Top Customers');
+        $response->assertDontSeeText('Open full calendar');
+
+        $user->givePermissionTo(Permission::findByName('dashboard.calendar.view'));
+
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSeeTextInOrder(['New Orders', 'Open full calendar'])
+            ->assertDontSeeText('Quick Actions');
     }
 
     public function test_dashboard_child_permissions_are_hidden_until_dashboard_view_is_selected(): void
@@ -61,5 +69,30 @@ class DashboardTest extends TestCase
             ->assertDontSee('dashboard.kpi.orders.view')
             ->set("permissions.{$dashboardView->id}", true)
             ->assertSee('dashboard.kpi.orders.view');
+    }
+
+    public function test_dashboard_restores_the_overview_and_keeps_actions_available(): void
+    {
+        $user = $this->actingAsRole('admin');
+        $user->update(['name' => 'Sample Owner']);
+
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSeeTextInOrder([
+                'Sample',
+                'New Orders',
+                'Revenue This Month',
+                'Expenses This Month',
+                'Item Sales',
+                'Income vs Expenses',
+                'Open full calendar',
+                'Upcoming Due Orders',
+                'Progress statistics',
+                'Quick Actions',
+                'New Order',
+                'My Tasks',
+                'Payment Methods',
+                'Top Customers',
+            ]);
     }
 }

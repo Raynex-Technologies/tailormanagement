@@ -3,11 +3,13 @@
 namespace App\Services\Measurements;
 
 use App\Models\Customer;
+use App\Models\CustomerWearer;
 use App\Models\MeasurementField;
 use App\Models\MeasurementProfile;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -20,11 +22,24 @@ final class CustomerMeasurementProfileService
     /** @var list<string> */
     public const UNITS = ['cm', 'in', 'kg'];
 
-    public function currentFor(Customer $customer): ?MeasurementProfile
+    public function currentFor(Customer $customer, ?CustomerWearer $wearer = null): ?MeasurementProfile
     {
-        return $customer->currentMeasurementProfile()
+        return $this->revisionsFor($customer, $wearer)
+            ->current()
             ->with(['values.field', 'recordedBy'])
             ->first();
+    }
+
+    public function revisionsFor(Customer $customer, ?CustomerWearer $wearer = null): Builder
+    {
+        $query = MeasurementProfile::query()->forCustomer($customer);
+        if ($wearer === null) {
+            return $query->personal();
+        }
+
+        abort_unless($wearer->customer_id === $customer->id, 404);
+
+        return $query->where('customer_wearer_id', $wearer->id);
     }
 
     /**
@@ -38,6 +53,8 @@ final class CustomerMeasurementProfileService
         CarbonInterface|string $measuredAt,
         ?User $recordedBy,
         ?string $notes = null,
+        ?CustomerWearer $wearer = null,
+        ?int $expectedRevisionId = null,
     ): MeasurementProfile {
         $measurementDate = $this->validatedMeasurementDate($measuredAt);
         $normalizedChanges = $this->normalizeChanges($changes);
@@ -50,19 +67,30 @@ final class CustomerMeasurementProfileService
             $measurementDate,
             $recordedBy,
             $notes,
+            $wearer,
+            $expectedRevisionId,
         ): MeasurementProfile {
             $lockedCustomer = Customer::withoutGlobalScopes()
                 ->whereKey($customer->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $current = MeasurementProfile::query()
-                ->where('customer_id', $lockedCustomer->id)
-                ->where('profile_name', self::PROFILE_NAME)
-                ->where('is_current', true)
+            $lockedWearer = $wearer
+                ? $lockedCustomer->wearers()->lockForUpdate()->findOrFail($wearer->id)
+                : $lockedCustomer->personalWearer()->firstOrCreate(['is_personal' => true]);
+            abort_if($lockedWearer->archived_at, 404);
+
+            $current = $this->revisionsFor($lockedCustomer, $lockedWearer->is_personal ? null : $lockedWearer)
+                ->current()
                 ->with(['values.field'])
                 ->lockForUpdate()
                 ->first();
+
+            if ($expectedRevisionId !== null && $expectedRevisionId !== (int) $current?->id) {
+                throw ValidationException::withMessages([
+                    'rows' => __('These measurements changed after you opened the form. Reopen it to review the latest revision before saving.'),
+                ]);
+            }
 
             $currentValues = $current
                 ? $current->values->keyBy('measurement_field_id')
@@ -118,12 +146,15 @@ final class CustomerMeasurementProfileService
 
             $profile = MeasurementProfile::query()->create([
                 'customer_id' => $lockedCustomer->id,
+                'customer_wearer_id' => $lockedWearer->id,
                 'lineage_uuid' => $lineage,
                 'revision' => $revision,
                 'is_current' => true,
                 'current_lineage_key' => $lineage,
-                'current_customer_profile_key' => self::customerProfileKey($lockedCustomer->id),
-                'profile_name' => self::PROFILE_NAME,
+                'current_customer_profile_key' => $lockedWearer->is_personal
+                    ? self::customerProfileKey($lockedCustomer->id)
+                    : 'wearer:'.$lockedWearer->id,
+                'profile_name' => $lockedWearer->is_personal ? self::PROFILE_NAME : $lockedWearer->name,
                 'measured_at' => $measurementDate,
                 'recorded_by_user_id' => $recordedBy?->id,
                 'notes' => filled($notes) ? trim((string) $notes) : null,

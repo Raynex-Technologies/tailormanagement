@@ -1,12 +1,35 @@
 <flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item href="{{ route('capital.index') }}" wire:navigate>{{ __('Capital') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ $allocation->allocation_no }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="$allocation->allocation_no" :subtitle="__('Track the allocated budget, spending, and remaining funds.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item href="{{ route('capital.index') }}" wire:navigate>{{ __('Capital') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $allocation->allocation_no }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    {{-- Flash Messages --}}
+        <x-slot:status>
+            <flux:badge color="{{ $allocation->status->color() }}" size="lg">
+                {{ $allocation->status->label() }}
+            </flux:badge>
+        </x-slot:status>
+
+        <x-slot:meta>
+            {{ __('Accountant') }}: <span class="font-medium">{{ $allocation->accountant?->name ?? 'N/A' }}</span>
+        </x-slot:meta>
+
+        <x-slot:actions>
+            @can('close', $allocation)
+                @if ($allocation->status === \App\Enums\CapitalAllocationStatus::Open)
+                    <flux:button variant="outline" class="studio-hero-secondary" wire:click="openCloseModal">
+                        <x-icon name="lock" class="mr-1 size-4" />
+                        {{ __('Close Allocation') }}
+                    </flux:button>
+                @endif
+            @endcan
+        </x-slot:actions>
+    </x-studio.workspace-header>
+
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle">
             {{ session('success') }}
@@ -18,32 +41,6 @@
             {{ session('error') }}
         </flux:callout>
     @endif
-
-    {{-- Header --}}
-    <flux:card>
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-                <div class="flex items-center gap-3">
-                    <flux:heading size="xl">{{ $allocation->allocation_no }}</flux:heading>
-                    <flux:badge color="{{ $allocation->status->color() }}" size="lg">
-                        {{ $allocation->status->label() }}
-                    </flux:badge>
-                </div>
-                <flux:text class="mt-1">
-                    {{ __('Accountant') }}: <span class="font-medium">{{ $allocation->accountant?->name ?? 'N/A' }}</span>
-                </flux:text>
-            </div>
-
-            @can('close', $allocation)
-                @if ($allocation->status === \App\Enums\CapitalAllocationStatus::Open)
-                    <flux:button variant="subtle" wire:click="openCloseModal">
-                        <x-icon name="lock" class="mr-1 size-4" />
-                        {{ __('Close Allocation') }}
-                    </flux:button>
-                @endif
-            @endcan
-        </div>
-    </flux:card>
 
     {{-- Summary Cards --}}
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

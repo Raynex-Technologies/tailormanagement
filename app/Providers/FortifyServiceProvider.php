@@ -13,6 +13,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Laravel\Fortify\Contracts\RegisterResponse as RegisterResponseContract;
+use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -22,6 +23,12 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        if (! module_enabled('storefront')) {
+            config([
+                'fortify.features' => array_values(array_diff(config('fortify.features'), [Features::registration()])),
+            ]);
+        }
+
         $this->app->singleton(LoginResponseContract::class, StorefrontLoginResponse::class);
         $this->app->singleton(RegisterResponseContract::class, StorefrontRegisterResponse::class);
     }

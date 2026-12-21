@@ -4,6 +4,7 @@ namespace App\Livewire\WhatsApp\Templates;
 
 use App\Contracts\WhatsAppProvider;
 use App\Data\WhatsApp\TemplateDefinition;
+use App\Models\CustomerMessageAction;
 use App\Models\SmsTemplate;
 use App\Models\WhatsappIntegration;
 use App\Models\WhatsappTemplate;
@@ -44,6 +45,8 @@ use Livewire\WithFileUploads;
     public array $variable_mappings = [];
 
     public array $buttons = [];
+
+    public string $customerAction = '';
 
     public $media_example;
 
@@ -157,6 +160,17 @@ use Livewire\WithFileUploads;
         $this->example_handle = null;
     }
 
+    public function importApprovedContent(\App\Services\WhatsApp\Templates\TwilioTemplateManager $manager): void
+    {
+        $this->authorize('sms-templates.update');
+        $this->validate(['recovery_content_sid' => ['required', 'regex:/^HX[0-9a-fA-F]{32}$/']]);
+        $template = $this->template();
+        abort_unless($template && $this->matchesSavedDefinition($template), 422);
+        $result = $manager->reconcile($template, $this->recovery_content_sid, importApproved: true);
+        session()->flash($result['success'] ? 'success' : 'error', $result['success']
+            ? __('Approved Twilio template linked.') : __($result['error_message']));
+    }
+
     public function addVariable(string $variable): void
     {
         $this->authorize('sms-templates.update');
@@ -244,6 +258,9 @@ use Livewire\WithFileUploads;
         }if ($this->buttons) {
             $components[] = ['type' => 'BUTTONS', 'buttons' => $this->buttons];
         }
+        if ($this->customerAction !== '') {
+            $components[] = ['type' => 'CUSTOMER_ACTION', 'action' => $this->customerAction];
+        }
 
         return ['name' => $this->name, 'language' => $this->language, 'category' => $this->category, 'components' => $components, 'variable_mappings' => $this->variable_mappings];
     }
@@ -279,6 +296,8 @@ use Livewire\WithFileUploads;
                 $this->footer = $c['text'] ?? '';
             } elseif ($type === 'BUTTONS') {
                 $this->buttons = $c['buttons'] ?? [];
+            } elseif ($type === 'CUSTOMER_ACTION') {
+                $this->customerAction = $c['action'] ?? '';
             }
         }
     }
@@ -291,6 +310,7 @@ use Livewire\WithFileUploads;
             'template' => $template,
             'preview' => $this->preview(),
             'variableOptions' => SmsTemplate::variableOptions(),
+            'customerActions' => CustomerMessageAction::LABELS,
             'canSubmit' => $template
                 && $template->local_state === 'ready_to_submit'
                 && data_get($template->validation_result, 'valid') === true

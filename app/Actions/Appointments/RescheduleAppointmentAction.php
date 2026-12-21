@@ -31,7 +31,11 @@ class RescheduleAppointmentAction
             'note' => $note ?: 'Appointment rescheduled.',
         ]);
 
-        event(new AppointmentRescheduled($appointment->fresh()));
+        if (\Illuminate\Support\Facades\DB::transactionLevel() > 0) {
+            \Illuminate\Support\Facades\DB::afterCommit(fn () => event(new AppointmentRescheduled($appointment->fresh())));
+        } else {
+            event(new AppointmentRescheduled($appointment->fresh()));
+        }
 
         return $appointment;
     }

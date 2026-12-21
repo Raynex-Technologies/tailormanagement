@@ -99,7 +99,11 @@ class Index extends Component
     protected function acceptInventoryUnit(\App\Models\InventoryStockUnit $unit, string $target): void
     {
         abort_unless(isset($this->requestItems[(int) $target]), 422);
-        $this->requestItems[(int) $target] = array_replace($this->requestItems[(int) $target], $this->inventorySelectionResolver()->snapshot($unit), ['inventory_item_name' => $unit->item->name]);
+        $this->requestItems[(int) $target] = array_replace(
+            $this->requestItems[(int) $target],
+            $this->inventorySelectionResolver()->snapshot($unit),
+            ['inventory_item_name' => $unit->item->name, 'unit' => $unit->item->unit],
+        );
         $this->activeSearchIndex = null;
         $this->itemSearch = '';
     }
@@ -124,6 +128,7 @@ class Index extends Component
         $this->requestItems[$index]['inventory_item_variant_id'] = null;
         $this->requestItems[$index]['variation_description'] = null;
         $this->requestItems[$index]['sku'] = null;
+        $this->requestItems[$index]['unit'] = null;
     }
 
     public function createRequest(StockRequestService $service): void

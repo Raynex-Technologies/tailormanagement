@@ -1,94 +1,48 @@
-<flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('Goods Receiving') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<flux:main class="studio-workspace space-y-5">
+    <x-studio.workspace-header :title="__('Goods Receiving')" :subtitle="__('Find purchase orders awaiting delivery and record goods received into stock.')" />
 
-    {{-- Flash Messages --}}
     @if (session('success'))
-        <flux:callout variant="success" icon="check-circle">
-            {{ session('success') }}
-        </flux:callout>
+        <flux:callout variant="success" icon="check-circle" role="status">{{ session('success') }}</flux:callout>
     @endif
 
-    {{-- Header --}}
     <flux:card>
-        <div>
-            <flux:heading size="xl">{{ __('Goods Receiving') }}</flux:heading>
-            <flux:text class="text-zinc-500">{{ __('Receive goods from purchase orders and update inventory.') }}</flux:text>
-        </div>
+        <flux:input wire:model.live.debounce.300ms="search" class="max-w-lg" label="{{ __('Search') }}"
+            placeholder="{{ __('Purchase order number or supplier') }}" icon="magnifying-glass" />
     </flux:card>
 
-    {{-- Search --}}
-    <flux:card>
-        <div class="w-full md:w-1/3">
-            <flux:input wire:model.blur="search" placeholder="Search by PO no or supplier..." icon="magnifying-glass" />
-        </div>
-    </flux:card>
+    <section class="studio-panel" aria-label="{{ __('Purchase orders awaiting receipt') }}">
+        <ul class="divide-y divide-zinc-200 dark:divide-zinc-700">
+            @forelse ($purchaseOrders as $po)
+                <li class="grid items-center gap-4 py-4 lg:grid-cols-[1.5fr_1fr_auto]" wire:key="receiving-po-{{ $po->id }}">
+                    @php($pendingLines = $po->items->filter(fn ($line) => $line->pending_qty > 0)->count())
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <a class="studio-link font-semibold" href="{{ route('procurement.pos.show', $po) }}" wire:navigate>{{ $po->po_no }}</a>
+                            <flux:badge color="{{ $po->status->color() }}" size="sm">{{ $po->status->label() }}</flux:badge>
+                        </div>
+                        <p class="mt-1 flex flex-wrap gap-x-2 text-sm text-zinc-600 dark:text-zinc-400">
+                            <span>{{ $po->supplier?->name ?? __('Supplier unrecorded') }}</span>
+                            @if ($po->branch)<span>{{ $po->branch->name }}</span>@endif
+                        </p>
+                    </div>
+                    <dl class="grid grid-cols-3 gap-3 text-sm tabular-nums">
+                        <div><dt class="text-zinc-600 dark:text-zinc-400">{{ __('Lines ordered') }}</dt><dd>{{ $po->items->count() }}</dd></div>
+                        <div><dt class="text-zinc-600 dark:text-zinc-400">{{ __('Lines complete') }}</dt><dd>{{ $po->items->count() - $pendingLines }}</dd></div>
+                        <div><dt class="text-zinc-600 dark:text-zinc-400">{{ __('Lines pending') }}</dt><dd class="font-semibold">{{ $pendingLines }}</dd></div>
+                    </dl>
+                    <div>
+                        <flux:button size="sm" variant="primary" :href="route('procurement.receiving.show', $po)" wire:navigate>{{ __('Receive Goods') }}</flux:button>
+                    </div>
+                </li>
+            @empty
+                <li class="py-8 text-center text-sm text-zinc-600 dark:text-zinc-400">
+                    {{ $search !== '' ? __('No purchase orders match your search.') : __('No purchase orders are awaiting receipt.') }}
+                </li>
+            @endforelse
+        </ul>
 
-    {{-- PO Table --}}
-    <flux:card>
-        @if ($purchaseOrders->isEmpty())
-            <div class="py-12 text-center">
-                <x-icon name="local_shipping" class="mx-auto size-12 text-zinc-300 dark:text-zinc-600" />
-                <flux:heading size="lg" class="mt-4">{{ __('No orders pending receiving') }}</flux:heading>
-                <flux:text class="text-zinc-500">{{ __('All sent purchase orders have been fully received.') }}</flux:text>
-            </div>
-        @else
-            <flux:table>
-                <flux:table.columns>
-                    <flux:table.column>{{ __('PO No') }}</flux:table.column>
-                    <flux:table.column>{{ __('Supplier') }}</flux:table.column>
-                    <flux:table.column>{{ __('Total Items') }}</flux:table.column>
-                    <flux:table.column>{{ __('Received') }}</flux:table.column>
-                    <flux:table.column>{{ __('Pending') }}</flux:table.column>
-                    <flux:table.column>{{ __('Status') }}</flux:table.column>
-                    <flux:table.column></flux:table.column>
-                </flux:table.columns>
-
-                <flux:table.rows>
-                    @foreach ($purchaseOrders as $po)
-                        @php
-                            $totalOrdered = $po->items->sum('qty_ordered');
-                            $totalReceived = $po->items->sum('qty_received');
-                            $pendingQty = $totalOrdered - $totalReceived;
-                        @endphp
-                        <flux:table.row wire:key="po-{{ $po->id }}">
-                            <flux:table.cell class="font-medium">
-                                {{ $po->po_no }}
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                {{ $po->supplier?->name ?? 'N/A' }}
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                {{ number_format($totalOrdered, 2) }}
-                            </flux:table.cell>
-                            <flux:table.cell class="text-green-600 dark:text-green-400">
-                                {{ number_format($totalReceived, 2) }}
-                            </flux:table.cell>
-                            <flux:table.cell class="font-medium text-amber-600 dark:text-amber-400">
-                                {{ number_format($pendingQty, 2) }}
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                <flux:badge color="{{ $po->status->color() }}" size="sm">
-                                    {{ $po->status->label() }}
-                                </flux:badge>
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                <flux:button size="xs" variant="primary" :href="route('procurement.receiving.show', $po)" wire:navigate>
-                                    <x-icon name="local_shipping" class="mr-1 size-4" />
-                                    {{ __('Receive') }}
-                                </flux:button>
-                            </flux:table.cell>
-                        </flux:table.row>
-                    @endforeach
-                </flux:table.rows>
-            </flux:table>
-
-            <div class="mt-4">
-                {{ $purchaseOrders->links() }}
-            </div>
+        @if ($purchaseOrders->hasPages())
+            <div class="mt-4">{{ $purchaseOrders->links() }}</div>
         @endif
-    </flux:card>
+    </section>
 </flux:main>

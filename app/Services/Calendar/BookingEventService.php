@@ -2,6 +2,7 @@
 
 namespace App\Services\Calendar;
 
+use App\Models\Appointment;
 use App\Support\BranchContext;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -19,6 +20,42 @@ class BookingEventService
      * Return booking events in a normalized format for calendar UIs.
      */
     public function events(CarbonInterface $startDate, CarbonInterface $endDate): Collection
+    {
+        return $this->appointmentEvents($startDate, $endDate)
+            ->concat($this->legacyEvents($startDate, $endDate))
+            ->sortBy([['date', 'asc'], ['start', 'asc']])
+            ->values();
+    }
+
+    protected function appointmentEvents(CarbonInterface $startDate, CarbonInterface $endDate): Collection
+    {
+        $branchId = BranchContext::id();
+        if (! $branchId || ! module_enabled('bookings') || ! auth()->user()?->can('viewAny', Appointment::class)) {
+            return collect();
+        }
+
+        return Appointment::query()
+            ->with('type:id,name')
+            ->where('branch_id', $branchId)
+            ->whereIn('status', Appointment::BLOCKING_STATUSES)
+            ->whereBetween('scheduled_start_at', [$startDate, $endDate])
+            ->orderBy('scheduled_start_at')
+            ->get(['id', 'appointment_type_id', 'customer_name', 'scheduled_start_at', 'scheduled_end_at', 'status'])
+            ->map(fn (Appointment $appointment) => [
+                'id' => 'appointment-'.$appointment->id,
+                'appointment_id' => $appointment->id,
+                'status' => $appointment->status,
+                'status_tone' => $appointment->status_tone,
+                'date' => $appointment->scheduled_start_at->toDateString(),
+                'title' => $appointment->type?->name ?? __('Fitting appointment'),
+                'subtitle' => $appointment->customer_name,
+                'start' => $appointment->scheduled_start_at->format('H:i'),
+                'end' => $appointment->scheduled_end_at->format('H:i'),
+                'type' => 'booking',
+            ]);
+    }
+
+    protected function legacyEvents(CarbonInterface $startDate, CarbonInterface $endDate): Collection
     {
         if (! Schema::hasTable(self::TABLE)) {
             return collect();

@@ -1,15 +1,17 @@
 <div>
-    <div class="mb-6">
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-            <flux:breadcrumbs.item>{{ __('Settings') }}</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>{{ $heading ?? __('Settings') }}</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-    </div>
+    <x-studio.workspace-header :title="$heading ?? __('Settings')" :subtitle="$subheading ?? __('Manage your profile and account settings')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item>{{ __('Personal settings') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $heading ?? __('Settings') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+    </x-studio.workspace-header>
 
-    <div class="flex items-start max-md:flex-col">
-        <div class="me-10 w-full pb-4 md:w-[220px]">
-            <flux:navlist aria-label="{{ __('Settings') }}">
+    <div class="grid min-w-0 gap-4 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] md:gap-8">
+        <div class="min-w-0">
+            <flux:navlist aria-label="{{ __('Personal settings sections') }}">
                 <flux:navlist.item :href="route('profile.edit')" wire:navigate>{{ __('Profile') }}</flux:navlist.item>
                 <flux:navlist.item :href="route('user-password.edit')" wire:navigate>{{ __('Password') }}</flux:navlist.item>
                 @if (Laravel\Fortify\Features::canManageTwoFactorAuthentication())
@@ -21,13 +23,6 @@
 
         <flux:separator class="md:hidden" />
 
-        <div class="flex-1 self-stretch max-md:pt-6">
-            <flux:heading>{{ $heading ?? '' }}</flux:heading>
-            <flux:subheading>{{ $subheading ?? '' }}</flux:subheading>
-
-            <div class="mt-5 w-full max-w-lg">
-                {{ $slot }}
-            </div>
-        </div>
+        <div class="min-w-0 w-full max-w-lg">{{ $slot }}</div>
     </div>
 </div>

@@ -82,6 +82,25 @@ class AppointmentAvailabilityServiceTest extends TestCase
         $this->assertEmpty(app(AppointmentAvailabilityService::class)->slots($this->branch->id, $this->type->id, $date));
     }
 
+    public function test_a_rescheduled_appointment_holds_capacity_at_its_new_time(): void
+    {
+        $date = CarbonImmutable::now(AppointmentAvailabilityService::DEFAULT_TIMEZONE)->next('Thursday')->toDateString();
+        $this->window($date, '09:00', '10:00');
+        Appointment::query()->create([
+            'appointment_number' => 'TPA-RESCHEDULED',
+            'branch_id' => $this->branch->id,
+            'appointment_type_id' => $this->type->id,
+            'scheduled_start_at' => $date.' 09:30:00',
+            'scheduled_end_at' => $date.' 10:00:00',
+            'status' => 'rescheduled',
+        ]);
+
+        $slots = app(AppointmentAvailabilityService::class)->slots($this->branch->id, $this->type->id, $date);
+
+        $this->assertTrue($slots[0]['available']);
+        $this->assertSame('capacity_reached', $slots[1]['reason']);
+    }
+
     protected function window(string $date, string $start, string $end, ?int $branchId = null, ?int $typeId = null): void
     {
         $day = CarbonImmutable::parse($date)->dayOfWeekIso;

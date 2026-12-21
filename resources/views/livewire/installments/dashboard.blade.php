@@ -1,36 +1,26 @@
 <flux:main class="space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('Installments') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Installments Dashboard')" :subtitle="__('Monitor package-based credit sales, due payments, and collection performance.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item>{{ __('Installments') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    <div class="rounded-2xl border border-zinc-200/50 bg-white p-6 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">
-        <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div class="flex items-start gap-4">
-                <div class="flex size-12 items-center justify-center rounded-xl bg-cyan-100 dark:bg-cyan-900/30">
-                    <i class="fa-duotone fa-money-check-dollar-pen size-6 text-cyan-600 dark:text-cyan-400"></i>
-                </div>
-                <div>
-                    <h1 class="text-xl font-bold text-zinc-900 dark:text-white">{{ __('Installments Dashboard') }}</h1>
-                    <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Monitor package-based credit sales, due payments, and collection performance.') }}</p>
-                </div>
-            </div>
-
-            <div class="flex flex-wrap gap-2">
-                @can('installments.manage')
-                    <flux:button :href="route('installments.plans.create')" wire:navigate variant="primary">
-                        <i class="fa-duotone fa-plus mr-1.5 size-4"></i>
-                        {{ __('New Plan') }}
-                    </flux:button>
-                @endcan
-                @can('installments.packages.manage')
-                    <flux:button :href="route('installments.packages.index')" wire:navigate variant="ghost">
-                        {{ __('Manage Packages') }}
-                    </flux:button>
-                @endcan
-            </div>
-        </div>
-    </div>
+        <x-slot:actions>
+            @can('installments.manage')
+                <flux:button :href="route('installments.plans.create')" wire:navigate variant="primary">
+                    <i class="fa-duotone fa-plus mr-1.5 size-4"></i>
+                    {{ __('New Plan') }}
+                </flux:button>
+            @endcan
+            @can('installments.packages.manage')
+                <flux:button :href="route('installments.packages.index')" wire:navigate variant="outline" class="studio-hero-secondary">
+                    {{ __('Manage Packages') }}
+                </flux:button>
+            @endcan
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <div class="rounded-2xl border border-zinc-200/50 bg-white p-5 shadow-sm dark:border-zinc-700/50 dark:bg-zinc-800/50">

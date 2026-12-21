@@ -61,4 +61,23 @@ class SmsLogsClearTest extends TestCase
         Livewire::test(Index::class)->call('clearLogs')->assertForbidden();
         $this->assertDatabaseHas('sms_logs', ['id' => $log->id, 'deleted_at' => null]);
     }
+
+    public function test_sms_operator_can_record_a_verified_beem_delivery(): void
+    {
+        $user = User::factory()->forBranch($this->branch)->create();
+        $user->givePermissionTo(['sms.logs.view', 'sms.send']);
+        $this->actingAs($user);
+        $this->setBranchContext();
+        $log = SmsLog::create([
+            'branch_id' => $this->branch->id, 'provider' => 'beem', 'to' => '+255712345678',
+            'message' => 'Test', 'status' => 'sent', 'provider_message_id' => 'report-test',
+        ]);
+
+        Livewire::test(Index::class)->call('showDetails', $log->id)
+            ->assertSee('Accepted by provider')->set('beemDeliveryOutcome', 'delivered')
+            ->call('recordBeemDelivery')->assertHasNoErrors()->assertSee('Delivered');
+
+        $this->assertSame(\App\Enums\SmsStatus::Delivered, $log->fresh()->status);
+        $this->assertSame($user->id, json_decode($log->fresh()->provider_response, true)['delivery_report']['recorded_by']);
+    }
 }

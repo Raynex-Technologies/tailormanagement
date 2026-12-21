@@ -53,6 +53,22 @@ class SmsServiceTest extends TestCase
         $this->assertEquals('req-123', $log->provider_message_id);
     }
 
+    public function test_booking_code_is_sent_but_never_retained_in_the_sms_log(): void
+    {
+        $this->setBranchContext();
+        BeemConfig::instance()->update(['sms_enabled' => true]);
+        $mock = Mockery::mock(BeemSmsClient::class);
+        $mock->shouldReceive('isConfigured')->andReturn(true);
+        $mock->shouldReceive('send')->once()->with('+255712345678', Mockery::on(fn ($body) => str_contains($body, '123456')))
+            ->andReturn(['success' => true, 'message_id' => 'verification-test', 'raw_response' => ['echo' => '123456', 'http_status' => 200]]);
+        $this->app->instance(BeemSmsClient::class, $mock);
+
+        $log = app(SmsService::class)->sendTemplate('booking_verification', '+255712345678', ['verification_code' => '123456']);
+        $this->assertSame('[Verification code redacted]', $log->getRawOriginal('message'));
+        $this->assertStringNotContainsString('123456', $log->getRawOriginal('provider_response'));
+        $this->assertSame(SmsStatus::Sent, $log->status);
+    }
+
     public function test_send_does_not_call_beem_when_sms_disabled(): void
     {
         $this->setBranchContext();

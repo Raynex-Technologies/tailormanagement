@@ -48,10 +48,13 @@ class OrdersReport
             ->whereIn('orders.status', [OrderStatus::Completed->value, OrderStatus::Delivered->value])
             ->count();
 
-        // Calculate average turnaround (only for completed orders with completed_at)
+        $start = 'COALESCE(orders.order_date, DATE(orders.created_at))';
+        $elapsedHours = $baseQuery->getConnection()->getDriverName() === 'sqlite'
+            ? "CAST((strftime('%s', orders.completed_at) - strftime('%s', {$start})) / 3600 AS INTEGER)"
+            : "TIMESTAMPDIFF(HOUR, {$start}, orders.completed_at)";
         $avgTurnaround = (clone $baseQuery)
             ->whereNotNull('orders.completed_at')
-            ->selectRaw('AVG(TIMESTAMPDIFF(HOUR, COALESCE(orders.order_date, DATE(orders.created_at)), orders.completed_at)) as avg_hours')
+            ->selectRaw("AVG({$elapsedHours}) AS avg_hours")
             ->first();
 
         $avgHours = $avgTurnaround?->avg_hours ?? 0;

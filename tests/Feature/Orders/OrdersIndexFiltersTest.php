@@ -32,8 +32,9 @@ class OrdersIndexFiltersTest extends TestCase
             ->assertDontSee('View Payments');
     }
 
-    public function test_orders_default_to_all_dates_and_kpis_include_payments(): void
+    public function test_orders_default_to_all_dates_with_current_month_kpis_and_received_payments(): void
     {
+        $this->travelTo(now()->setDate(2026, 12, 21)->setTime(12, 0));
         $user = $this->actingAsRole('branch_manager', $this->branch);
         $user->givePermissionTo('orders.view_kpis');
         $customer = Customer::factory()->create(['branch_id' => $this->branch->id]);
@@ -75,10 +76,10 @@ class OrdersIndexFiltersTest extends TestCase
             ->assertSet('perPage', 50)
             ->assertSee($current->order_no)
             ->assertSee($previous->order_no)
-            ->assertSee('Tsh 180K')
-            ->assertSee('Tsh 180,000')
+            ->assertSee('Tsh 120K')
+            ->assertSee('Tsh 120,000')
             ->assertSee('Tsh 75K')
-            ->assertSee('Tsh 105K');
+            ->assertSee('Tsh 70K');
 
         $this->assertSame(75000.0, (float) $component->viewData('kpis')['paid']['value']);
     }

@@ -1,22 +1,21 @@
 <flux:main class="space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-        <flux:breadcrumbs.item :href="route('installments.dashboard')" wire:navigate>{{ __('Installments') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Plans') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Installment Plans')" :subtitle="__('Track customer package assignments, repayment progress, and overdue balances.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item :href="route('installments.dashboard')" wire:navigate>{{ __('Installments') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ __('Plans') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-            <flux:heading size="xl">{{ __('Installment Plans') }}</flux:heading>
-            <flux:text class="mt-1 text-zinc-600 dark:text-zinc-400">{{ __('Track customer package assignments, repayment progress, and overdue balances.') }}</flux:text>
-        </div>
-
-        @can('installments.manage')
-            <flux:button :href="route('installments.plans.create')" wire:navigate variant="primary">
-                {{ __('New Plan') }}
-            </flux:button>
-        @endcan
-    </div>
+        <x-slot:actions>
+            @can('installments.manage')
+                <flux:button :href="route('installments.plans.create')" wire:navigate variant="primary">
+                    {{ __('New Plan') }}
+                </flux:button>
+            @endcan
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     @if (session('success'))
         <div class="rounded-xl border border-green-200 bg-green-50 p-4 text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400">

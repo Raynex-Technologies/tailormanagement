@@ -22,10 +22,11 @@ class Show extends Component
         $this->authorize('view', $purchaseOrder);
         $this->purchaseOrder = $purchaseOrder->load([
             'supplier',
+            'branch',
             'creator',
             'items.inventoryItem', 'items.stockUnit',
             'purchaseRequest.requester',
-            'goodsReceipts.items',
+            'goodsReceipts.items.inventoryItem', 'goodsReceipts.receiver',
         ]);
     }
 
@@ -81,21 +82,10 @@ class Show extends Component
         }
     }
 
-    public function getTotalReceivedProperty(): float
-    {
-        return $this->purchaseOrder->items->sum('qty_received');
-    }
-
-    public function getTotalOrderedProperty(): float
-    {
-        return $this->purchaseOrder->items->sum('qty_ordered');
-    }
-
     public function render()
     {
         return view('livewire.procurement.purchase-orders.show', [
-            'totalReceived' => $this->totalReceived,
-            'totalOrdered' => $this->totalOrdered,
+            'pendingLineCount' => $this->purchaseOrder->items->filter(fn ($line) => $line->pending_qty > 0)->count(),
         ])->title("PO: {$this->purchaseOrder->po_no}");
     }
 }

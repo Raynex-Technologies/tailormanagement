@@ -1,28 +1,22 @@
 <flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" wire:navigate icon="home" />
-        <flux:breadcrumbs.item>{{ __('Reports') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Reports Dashboard')" :subtitle="__('Review business performance and open detailed reports for your branch.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" wire:navigate icon="home" :aria-label="__('Dashboard')" />
+                <flux:breadcrumbs.item>{{ __('Reports') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+
+        <x-slot:meta>
+            <x-administration.branch-scope />
+        </x-slot:meta>
+    </x-studio.workspace-header>
 
     @php
         $summary = $this->summary;
         $isProfit = $summary['result_type'] === 'profit';
         $isLoss = $summary['result_type'] === 'loss';
     @endphp
-
-    {{-- Page Header --}}
-    <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-6 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-        <div class="flex items-start gap-4">
-            <div class="flex items-center justify-center size-12 rounded-xl bg-violet-100 dark:bg-violet-900/30">
-                <i class="fa-duotone fa-chart-mixed size-6 text-violet-600 dark:text-violet-400"></i>
-            </div>
-            <div>
-                <h1 class="text-xl font-bold text-zinc-900 dark:text-white">{{ __('Reports Dashboard') }}</h1>
-                <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Overall business performance with profit/loss tracking.') }}</p>
-            </div>
-        </div>
-    </div>
 
     {{-- Period Filters --}}
     <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">

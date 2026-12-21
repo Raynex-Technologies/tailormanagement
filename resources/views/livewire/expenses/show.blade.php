@@ -1,43 +1,40 @@
 <flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item href="{{ route('expenses.index') }}" wire:navigate>{{ __('Expenses') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ $expense->expense_date->format('M d, Y') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Expense Details')" :subtitle="__('Review the expense, its supporting details, and any linked capital allocation.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item href="{{ route('expenses.index') }}" wire:navigate>{{ __('Expenses') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $expense->expense_date->format('M d, Y') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    {{-- Flash Messages --}}
+        <x-slot:status>
+            @if ($expense->capitalAllocation)
+                <flux:badge color="green" size="lg">{{ __('Capital Linked') }}</flux:badge>
+            @endif
+        </x-slot:status>
+
+        <x-slot:meta>
+            {{ $expense->expense_date->format('F d, Y') }}
+            <span aria-hidden="true">&middot;</span>
+            {{ $expense->category?->name ?? __('Uncategorized') }}
+        </x-slot:meta>
+
+        <x-slot:actions>
+            @if ($this->canEdit)
+                <flux:button size="sm" variant="outline" class="studio-hero-secondary" :href="route('expenses.edit', $expense)" wire:navigate>
+                    <x-icon name="edit" class="mr-1 size-4" />
+                    {{ __('Edit') }}
+                </flux:button>
+            @endif
+        </x-slot:actions>
+    </x-studio.workspace-header>
+
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle">
             {{ session('success') }}
         </flux:callout>
     @endif
-
-    {{-- Header --}}
-    <flux:card>
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-                <div class="flex items-center gap-3">
-                    <flux:heading size="xl">{{ __('Expense Details') }}</flux:heading>
-                    @if ($expense->capitalAllocation)
-                        <flux:badge color="green" size="lg">{{ __('Capital Linked') }}</flux:badge>
-                    @endif
-                </div>
-                <flux:text class="mt-1">
-                    {{ $expense->expense_date->format('F d, Y') }}
-                    <span class="text-zinc-400">â€¢</span>
-                    {{ $expense->category?->name ?? __('Uncategorized') }}
-                </flux:text>
-            </div>
-
-            @if ($this->canEdit)
-                <flux:button size="sm" variant="subtle" :href="route('expenses.edit', $expense)" wire:navigate>
-                    <x-icon name="edit" class="mr-1 size-4" />
-                    {{ __('Edit') }}
-                </flux:button>
-            @endif
-        </div>
-    </flux:card>
 
     {{-- Summary Cards --}}
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

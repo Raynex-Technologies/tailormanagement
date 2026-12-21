@@ -1,56 +1,50 @@
-<div>
+<div class="studio-workspace">
     <flux:main class="p-0">
-        <section
-            class="mb-6 overflow-hidden rounded-2xl p-5 text-white shadow-lg sm:p-6"
-            style="background: linear-gradient(135deg, var(--tm-hero) 0%, color-mix(in srgb, var(--tm-hero) 88%, #ffffff 12%) 100%);"
-            data-theme-hero data-invoice-workspace-header
-        >
-            <flux:breadcrumbs class="mb-5 text-white/70">
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
-                <flux:breadcrumbs.item :href="route('invoices.index')" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Invoices') }}</flux:breadcrumbs.item>
-                <flux:breadcrumbs.item class="!text-white">{{ $invoice->invoice_no }}</flux:breadcrumbs.item>
-            </flux:breadcrumbs>
+        <x-studio.workspace-header :title="__('Invoice :invoice', ['invoice' => $invoice->invoice_no])" data-invoice-workspace-header :subtitle="__('Review billed items, invoice totals, and the remaining balance.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                    <flux:breadcrumbs.item :href="route('invoices.index')" wire:navigate>{{ __('Invoices') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ $invoice->invoice_no }}</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
 
-            <div class="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-                <div class="min-w-0">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <flux:heading size="xl" class="!text-white">{{ __('Invoice :invoice', ['invoice' => $invoice->invoice_no]) }}</flux:heading>
-                        @if ($invoice->sent_at)
-                            <span class="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold text-white">{{ __('Sent') }}</span>
-                        @endif
-                        @if ($isOverdue)
-                            <span class="rounded-full bg-rose-500/90 px-2.5 py-1 text-xs font-semibold text-white">{{ __('Overdue') }}</span>
-                        @endif
-                    </div>
-                    <p class="mt-1 text-sm text-white/70">
-                        {{ __('Order :order', ['order' => $invoice->order?->order_no ?? 'N/A']) }}
-                        @if ($invoice->order?->customer?->name)
-                            <span class="mx-1.5" aria-hidden="true">·</span>
-                            {{ $invoice->order->customer->name }}
-                        @endif
-                    </p>
-                </div>
+            <x-slot:status>
+                @if ($invoice->sent_at)
+                    <span class="rounded-full bg-white/15 px-2.5 py-1 text-xs font-semibold text-white">{{ __('Sent') }}</span>
+                @endif
+                @if ($isOverdue)
+                    <span class="rounded-full bg-rose-500/90 px-2.5 py-1 text-xs font-semibold text-white">{{ __('Overdue') }}</span>
+                @endif
+            </x-slot:status>
 
-                <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-end">
-                    <flux:button class="w-full !border-white/25 !bg-white/10 !text-white hover:!bg-white/20 sm:w-auto" variant="outline" icon="printer" :href="route('invoices.print', $invoice)" target="_blank">
-                        {{ __('Print Invoice') }}
-                    </flux:button>
-                    <flux:button class="w-full !border-white/25 !bg-white/10 !text-white hover:!bg-white/20 sm:w-auto" variant="outline" icon="arrow-down-tray" :href="route('invoices.download', $invoice)">
-                        {{ __('Download') }}
-                    </flux:button>
-                    @if (! $isEditing)
-                        @can('update', $invoice)
-                            <flux:button class="w-full sm:w-auto" variant="primary" icon="pencil-square" wire:click="startEditing">
-                                {{ __('Edit Invoice') }}
-                            </flux:button>
-                        @endcan
-                    @endif
-                </div>
-            </div>
-        </section>
+            <x-slot:meta>
+                {{ __('Order :order', ['order' => $invoice->order?->order_no ?? 'N/A']) }}
+                @if ($invoice->order?->customer?->name)
+                    <span class="mx-1.5" aria-hidden="true">·</span>
+                    {{ $invoice->order->customer->name }}
+                @endif
+            </x-slot:meta>
+
+            <x-slot:actions>
+                <flux:button variant="outline" class="studio-hero-secondary" icon="printer" :href="route('invoices.print', $invoice)" target="_blank">
+                    {{ __('Print Invoice') }}
+                </flux:button>
+                <flux:button variant="outline" class="studio-hero-secondary" icon="arrow-down-tray" :href="route('invoices.download', $invoice)">
+                    {{ __('Download') }}
+                </flux:button>
+                @if (! $isEditing)
+                    @can('update', $invoice)
+                        <flux:button variant="outline" class="studio-hero-secondary" icon="pencil-square" wire:click="startEditing">
+                            {{ __('Edit Invoice') }}
+                        </flux:button>
+                    @endcan
+                @endif
+            </x-slot:actions>
+        </x-studio.workspace-header>
 
         @if (session('success'))
-            <flux:callout class="mb-6" variant="success" icon="check-circle">
+            <flux:callout class="mb-6" variant="success" icon="check-circle" role="status">
                 {{ session('success') }}
             </flux:callout>
         @endif
@@ -65,13 +59,19 @@
             </flux:callout>
         @endif
 
-        <section class="mb-6" aria-labelledby="invoice-financial-summary-heading" data-invoice-financial-summary>
-            <div class="mb-3">
+        <section class="mb-6" aria-labelledby="invoice-financial-summary-heading" data-invoice-financial-summary aria-live="polite">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 id="invoice-financial-summary-heading" class="text-sm font-semibold text-zinc-900 dark:text-white">{{ __('Financial Summary') }}</h2>
-                <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Current invoice value and canonical order payment state.') }}</p>
+                @if ($invoice->order && auth()->user()->can('payments.view'))
+                    @can('viewPayments', $invoice->order)
+                        <a class="studio-link text-sm font-medium" href="{{ route('payments.index', ['search' => $invoice->order->order_no]) }}" wire:navigate>
+                            {{ __('Payment History') }}
+                        </a>
+                    @endcan
+                @endif
             </div>
 
-            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 <flux:card data-invoice-summary-card="total">
                     <div class="flex items-start justify-between gap-3">
                         <div>
@@ -104,6 +104,17 @@
                             <i class="fa-duotone fa-scale-balanced" aria-hidden="true"></i>
                         </span>
                     </div>
+                    @if (! $isEditing && $invoice->order && $invoice->order->status !== \App\Enums\OrderStatus::Cancelled && $financialSummary['balance'] > 0)
+                        @can('recordPayments', $invoice->order)
+                            <div class="mt-3">
+                                <livewire:orders.payments.panel
+                                    :order="$invoice->order"
+                                    :show-trigger-label="true"
+                                    :key="'invoice-payment-'.$invoice->id"
+                                />
+                            </div>
+                        @endcan
+                    @endif
                 </flux:card>
                 <flux:card data-invoice-summary-card="status">
                     <div class="flex items-start justify-between gap-3">

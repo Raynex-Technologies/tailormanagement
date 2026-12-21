@@ -10,26 +10,19 @@ use Tests\TestCase;
 
 class SettingsNavigationUiTest extends TestCase
 {
-    public function test_settings_navigation_uses_a_single_scrollable_non_wrapping_row(): void
+    public function test_settings_navigation_groups_tasks_and_preserves_the_email_destination(): void
     {
         $this->actingAsRole('admin');
 
         $this->get(route('administration.settings'))
             ->assertOk()
             ->assertSee('data-settings-navigation', false)
-            ->assertSee('data-settings-tabs-scroller', false)
-            ->assertSee('overflow-x-auto', false)
-            ->assertSee('settings-tabs-scroller', false)
-            ->assertSee('.settings-tabs-scroller::-webkit-scrollbar', false)
-            ->assertSee('scrollbar-width: none', false)
-            ->assertSee('shrink-0', false)
-            ->assertSee('min-h-10', false)
-            ->assertSee('first:ml-auto last:mr-auto', false)
-            ->assertSee('bg-lime-400 text-navy-900', false)
             ->assertSee('aria-label="Settings sections"', false)
+            ->assertSee('role="group" aria-label="Business &amp; orders"', false)
+            ->assertSee('role="group" aria-label="Billing"', false)
+            ->assertSee('role="group" aria-label="Appearance &amp; email"', false)
             ->assertSee('Email Settings')
-            ->assertSee('href="'.route('administration.email-setup').'"', false)
-            ->assertDontSee('flex-wrap gap-2 border-b', false);
+            ->assertSee('href="'.route('administration.email-setup').'"', false);
     }
 
     public function test_email_settings_tab_uses_the_existing_authorized_email_setup_workflow(): void
@@ -40,11 +33,11 @@ class SettingsNavigationUiTest extends TestCase
 
         $this->assertSame([
             'Business Settings',
-            'Email Settings',
             'Order Settings',
             'Payment Methods',
             'Tax Settings',
             'Invoice Templates',
+            'Email Settings',
             'System UI Settings',
         ], $this->settingsTabLabels($settingsResponse->getContent()));
 

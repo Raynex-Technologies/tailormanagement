@@ -1,22 +1,25 @@
-<flux:main class="mx-auto max-w-5xl space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item href="{{ route('customers.index') }}" wire:navigate>{{ __('Customers') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item href="{{ route('customers.show', $customer) }}" wire:navigate>{{ $customer->name }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ $isUpdate ? __('Update Measurements') : __('Record Measurements') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<flux:main class="studio-workspace mx-auto max-w-5xl space-y-5">
+    @php($profileUrl = route('customers.show', ['customer' => $customer, 'profile' => $wearer?->id]))
+    <x-studio.workspace-header :title="$isUpdate ? __('Update Measurements') : __('Record Measurements')" :subtitle="$isUpdate ? __('Save updated measurements as a new fitting revision.') : __('Record the first set of measurements for this fitting.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item href="{{ route('customers.index') }}" wire:navigate>{{ __('Customers') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item :href="$profileUrl" wire:navigate>{{ $customer->name }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $isUpdate ? __('Update Measurements') : __('Record Measurements') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    <div>
-        <flux:heading size="xl">{{ $isUpdate ? __('Update Customer Measurements') : __('Record Customer Measurements') }}</flux:heading>
-        <flux:text class="mt-1 text-zinc-500">
-            {{ $isUpdate
-                ? __('Saving creates a new revision. The existing revision remains unchanged.')
-                : __('Create the first saved measurement profile for :customer.', ['customer' => $customer->name]) }}
-        </flux:text>
-    </div>
+        <x-slot:meta>
+            <flux:text class="mt-1 font-medium [overflow-wrap:anywhere]">{{ __('For :name', ['name' => $wearer?->name ?? $customer->name]) }}</flux:text>
+            @if ($wearer)
+                <p class="text-sm [overflow-wrap:anywhere]">{{ __('Customer: :name', ['name' => $customer->name]) }}</p>
+            @endif
+        </x-slot:meta>
+    </x-studio.workspace-header>
 
     <form wire:submit="save" class="space-y-6">
-        <flux:card>
+        <flux:card class="studio-panel">
             <div class="grid gap-5 sm:grid-cols-2">
                 <div>
                     <flux:input type="date" wire:model="measuredAt" label="{{ __('Measured on') }}" required />
@@ -29,7 +32,7 @@
             </div>
         </flux:card>
 
-        <flux:card>
+        <flux:card class="studio-panel">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <flux:heading size="lg">{{ __('Measurements') }}</flux:heading>
@@ -76,7 +79,7 @@
                                     <td class="px-3 py-4">
                                         <div class="font-medium text-zinc-900 dark:text-zinc-100">{{ $row['label'] }}</div>
                                         <div class="mt-1 flex items-center gap-2 text-xs text-zinc-500">
-                                            <span class="font-mono">{{ $row['code'] }}</span>
+                                            <span class="tabular-nums">{{ $row['code'] }}</span>
                                             @if ($row['archived'])
                                                 <flux:badge color="zinc" size="sm">{{ __('Archived') }}</flux:badge>
                                             @endif
@@ -114,7 +117,7 @@
         </flux:card>
 
         <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <flux:button type="button" variant="ghost" :href="route('customers.show', $customer)" wire:navigate>
+            <flux:button type="button" variant="ghost" :href="$profileUrl" wire:navigate>
                 {{ __('Cancel') }}
             </flux:button>
             <flux:button type="submit" variant="primary" wire:loading.attr="disabled">

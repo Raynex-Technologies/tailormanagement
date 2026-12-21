@@ -5,6 +5,7 @@ namespace App\Services\Calendar;
 use App\Enums\OrderStatus;
 use App\Models\Order;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class CalendarEventService
@@ -14,12 +15,10 @@ class CalendarEventService
      */
     public function dueDateCounts(CarbonInterface $startDate, CarbonInterface $endDate): array
     {
-        return Order::query()
+        return $this->visibleOrders()
             ->whereNotNull('due_date')
-            ->whereBetween('due_date', [
-                $startDate->toDateString(),
-                $endDate->toDateString(),
-            ])
+            ->where('due_date', '>=', $startDate->toDateString())
+            ->where('due_date', '<', $endDate->copy()->addDay()->toDateString())
             ->whereIn('status', $this->openStatusValues())
             ->selectRaw('DATE(due_date) as due_on, COUNT(*) as total')
             ->groupBy('due_on')
@@ -33,13 +32,11 @@ class CalendarEventService
      */
     public function dueOrderEvents(CarbonInterface $startDate, CarbonInterface $endDate): Collection
     {
-        return Order::query()
+        return $this->visibleOrders()
             ->with('customer:id,name')
             ->whereNotNull('due_date')
-            ->whereBetween('due_date', [
-                $startDate->toDateString(),
-                $endDate->toDateString(),
-            ])
+            ->where('due_date', '>=', $startDate->toDateString())
+            ->where('due_date', '<', $endDate->copy()->addDay()->toDateString())
             ->whereIn('status', $this->openStatusValues())
             ->orderBy('due_date')
             ->orderByRaw($this->prioritySortSql())
@@ -61,7 +58,7 @@ class CalendarEventService
                     'id' => $order->id,
                     'order_no' => $order->order_no,
                     'customer_name' => $order->customer?->name ?? 'Walk-in customer',
-                    'title' => trim(($order->order_no ?? '') . ' - ' . ($order->customer?->name ?? 'Walk-in customer')),
+                    'title' => trim(($order->order_no ?? '').' - '.($order->customer?->name ?? 'Walk-in customer')),
                     'date' => $order->due_date?->toDateString(),
                     'priority' => $priority,
                     'priority_label' => $order->priority?->label() ?? __('Normal'),
@@ -70,6 +67,13 @@ class CalendarEventService
                 ];
             })
             ->values();
+    }
+
+    protected function visibleOrders(): Builder
+    {
+        $user = auth()->user();
+
+        return Order::query()->when($user?->hasRole('tailor'), fn ($query) => $query->forTailor($user->id));
     }
 
     protected function openStatusValues(): array

@@ -4,7 +4,10 @@ namespace Tests\Feature\Settings;
 
 use App\Livewire\Sms\BeemConfigurations;
 use App\Models\BeemConfig;
+use App\Models\Customer;
 use App\Models\SmsTemplate;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -24,6 +27,32 @@ class SmsNotificationSettingsTest extends TestCase
         $this->actingAsRole('sales');
 
         $this->get(route('beem-configurations.index'))->assertForbidden();
+    }
+
+    public function test_marketing_review_preserves_the_draft_and_respects_customer_branch_scope(): void
+    {
+        $this->actingAsRole('admin');
+        Http::fake();
+        Queue::fake();
+        $local = Customer::factory()->create(['branch_id' => $this->branch->id]);
+        $remote = Customer::factory()->create(['branch_id' => $this->otherBranch->id]);
+        $text = 'Synthetic studio update for {customer_name}';
+
+        Livewire::test(BeemConfigurations::class)
+            ->set('tab', 'marketing')
+            ->set('marketingMessage', $text)
+            ->set('selectedCustomerIds', [$remote->id])
+            ->call('reviewMarketingDraft')
+            ->assertHasErrors(['selectedCustomerIds'])
+            ->set('selectedCustomerIds', [$local->id])
+            ->call('reviewMarketingDraft')
+            ->assertHasNoErrors()
+            ->assertSee('Draft reviewed for 1 recipient.')
+            ->assertSet('marketingMessage', $text)
+            ->assertSet('selectedCustomerIds', [$local->id]);
+
+        Http::assertNothingSent();
+        Queue::assertNothingPushed();
     }
 
     public function test_authorized_user_can_update_global_and_template_toggles(): void

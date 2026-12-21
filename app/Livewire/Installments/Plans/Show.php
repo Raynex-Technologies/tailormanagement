@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Installments\Plans;
 
+use App\Enums\InstallmentScheduleStatus;
 use App\Models\InstallmentPlan;
+use App\Models\InstallmentSchedule;
 use App\Models\PaymentMethod;
 use App\Services\Installments\InstallmentPlanService;
 use App\Support\Livewire\NormalizesMoneyInputs;
@@ -93,6 +95,14 @@ class Show extends Component
 
     public function render()
     {
-        return view('livewire.installments.plans.show');
+        return view('livewire.installments.plans.show', [
+            'nextSchedule' => $this->plan->schedules
+                ->filter(fn (InstallmentSchedule $schedule) => $schedule->due_date && in_array($schedule->status, [
+                    InstallmentScheduleStatus::Pending,
+                    InstallmentScheduleStatus::Partial,
+                ], true))
+                ->sortBy('due_date')
+                ->first(),
+        ]);
     }
 }

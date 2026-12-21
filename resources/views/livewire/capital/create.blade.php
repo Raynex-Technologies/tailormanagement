@@ -1,10 +1,13 @@
 <flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item href="{{ route('capital.index') }}" wire:navigate>{{ __('Capital') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('New Allocation') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Create Capital Allocation')" :subtitle="__('Assign a budget to an accountant for branch expenses.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item href="{{ route('capital.index') }}" wire:navigate>{{ __('Capital') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ __('New Allocation') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+    </x-studio.workspace-header>
 
     {{-- Flash Messages --}}
     @if (session('error'))
@@ -21,8 +24,6 @@
     @endif
 
     <flux:card class="max-w-2xl">
-        <flux:heading size="xl" class="mb-6">{{ __('Create Capital Allocation') }}</flux:heading>
-
         <form wire:submit="save" class="space-y-6">
             {{-- Branch Selector for Global Admins --}}
             @if ($showBranchSelector)

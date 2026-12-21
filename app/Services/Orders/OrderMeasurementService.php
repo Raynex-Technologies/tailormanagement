@@ -4,6 +4,7 @@ namespace App\Services\Orders;
 
 use App\Enums\OrderCatalogItemType;
 use App\Models\Customer;
+use App\Models\CustomerWearer;
 use App\Models\MeasurementField;
 use App\Models\MeasurementProfile;
 use App\Models\OrderCatalogItem;
@@ -45,16 +46,21 @@ final class OrderMeasurementService
     }
 
     /** @return array<string, mixed> */
-    public function applyProfile(array $line, Customer $customer, int $profileId): array
+    public function applyProfile(array $line, Customer $customer, int $profileId, ?CustomerWearer $wearer = null): array
     {
-        $profile = MeasurementProfile::query()
-            ->forCustomer($customer)
-            ->where('profile_name', 'Default')
+        $profile = $this->wearerRevisions($customer, $wearer)
             ->with(['values.field'])
             ->findOrFail($profileId);
 
         $values = $profile->values->keyBy('measurement_field_id');
-        $line['measurements'] = collect($line['measurements'] ?? [])
+        $rows = collect($line['measurements'] ?? []);
+        if (! $rows->contains(fn (array $row): bool => $values->has((int) ($row['measurement_field_id'] ?? 0)))) {
+            throw ValidationException::withMessages([
+                'measurement_profile_selection' => __('This revision has no values for the fields on this garment. Add a matching measurement or enter the fitting values.'),
+            ]);
+        }
+
+        $line['measurements'] = $rows
             ->map(function (array $row) use ($values): array {
                 $fieldId = (int) ($row['measurement_field_id'] ?? 0);
                 if ($fieldId <= 0 || ! $values->has($fieldId)) {
@@ -95,6 +101,26 @@ final class OrderMeasurementService
             fn (array $row): bool => (int) ($row['measurement_field_id'] ?? 0) > 0
                 && trim((string) ($row['value'] ?? '')) !== ''
         );
+    }
+
+    public function hasEnteredValues(array $line): bool
+    {
+        return collect($line['measurements'] ?? [])->contains(fn (array $row): bool => filled($row['value'] ?? null));
+    }
+
+    public function resetForWearerChange(array $line): array
+    {
+        $measurements = collect($line['measurements'] ?? [])
+            ->filter(fn (array $row): bool => $row['expected'] ?? false)
+            ->map(fn (array $row): array => [
+                ...$row,
+                'value' => '',
+                'unit' => $row['default_unit'] ?? 'cm',
+                'value_source' => null,
+                'from_snapshot' => false,
+            ])->values()->all();
+
+        return [...$line, ...$this->snapshot->emptyEditorState(), 'measurements' => $measurements, 'measurement_field_selection' => ''];
     }
 
     /** @return array<string, mixed> */
@@ -141,13 +167,22 @@ final class OrderMeasurementService
     }
 
     /** @return Collection<int, MeasurementProfile> */
-    public function boundedProfileOptions(Customer $customer): Collection
+    public function boundedProfileOptions(Customer $customer, ?CustomerWearer $wearer = null): Collection
     {
-        return $customer->measurementProfiles()
-            ->where('profile_name', 'Default')
+        return $this->wearerRevisions($customer, $wearer)
             ->orderByDesc('revision')
             ->limit(8)
             ->get(['id', 'customer_id', 'revision', 'is_current', 'measured_at']);
+    }
+
+    private function wearerRevisions(Customer $customer, ?CustomerWearer $wearer): \Illuminate\Database\Eloquent\Builder
+    {
+        abort_if($wearer && ($wearer->customer_id !== $customer->id || $wearer->archived_at), 404);
+        $query = MeasurementProfile::query()->forCustomer($customer);
+
+        return ! $wearer || $wearer->is_personal
+            ? $query->personal()
+            : $query->where('customer_wearer_id', $wearer->id);
     }
 
     /**
@@ -210,6 +245,7 @@ final class OrderMeasurementService
         $sourceProfiles = $customer
             ? MeasurementProfile::query()
                 ->forCustomer($customer)
+                ->with('wearer')
                 ->whereIn('id', $sourceProfileIds)
                 ->get()
                 ->keyBy('id')
@@ -221,7 +257,9 @@ final class OrderMeasurementService
             $activeRows = $existingRows->whereNull('deleted_at');
             $existing = $activeRows->first();
 
-            if ($existing && $this->snapshot->isUntouched($line)) {
+            $reassigned = $line['wearer_reassigned'] ?? false;
+            if ($existing && ! $reassigned && $this->snapshot->isUntouched($line)
+                && $line['measurement_original_signature'] === $this->snapshot->editorState($existing)['measurement_original_signature']) {
                 $prepared[$index] = ['action' => 'preserve'];
 
                 continue;
@@ -233,16 +271,29 @@ final class OrderMeasurementService
                 ]);
             }
 
-            $entries = $this->normalizedEntries($line, $fields, $existing, $index);
-            if ($entries === []) {
-                $prepared[$index] = ['action' => 'delete'];
+            if ($existing && ($line['verified_legacy_attribution'] ?? false) && $this->snapshot->matchesSavedValues($line, $existing)) {
+                $prepared[$index] = [
+                    'action' => 'save',
+                    'retire_previous' => true,
+                    'measurements' => $existing->measurements,
+                    'snapshot_format_version' => $existing->snapshot_format_version,
+                    'notes' => $existing->notes,
+                ];
 
                 continue;
             }
 
-            $provenance = $this->validatedProvenance($line, $customer, $sourceProfiles, $existing, $index);
+            $entries = $this->normalizedEntries($line, $fields, $existing, $index);
+            if ($entries === []) {
+                $prepared[$index] = ['action' => 'delete', 'retire_previous' => $reassigned];
+
+                continue;
+            }
+
+            $provenance = $this->validatedProvenance($line, $customer, $sourceProfiles, $reassigned ? null : $existing, $index);
             $prepared[$index] = [
                 'action' => 'save',
+                'retire_previous' => $reassigned,
                 'measurements' => [
                     'version' => OrderMeasurementSnapshot::VERSION,
                     'entries' => $entries,
@@ -273,26 +324,37 @@ final class OrderMeasurementService
         }
 
         $measurement = $activeRows->first();
+        if ($measurement && ($prepared['retire_previous'] ?? false)) {
+            OrderMeasurement::withoutTimestamps(function () use ($measurement): void {
+                $measurement->forceFill(['wearer_reassigned_at' => now()])->save();
+                $measurement->delete();
+            });
+            $measurement = null;
+        }
+
         if (($prepared['action'] ?? null) === 'delete') {
             $measurement?->delete();
 
             return;
         }
 
-        if (! $measurement) {
+        if (! $measurement && ! ($prepared['retire_previous'] ?? false)) {
             $measurement = OrderMeasurement::onlyTrashed()
                 ->where('order_line_id', $line->id)
+                ->whereNull('wearer_reassigned_at')
+                ->where('customer_wearer_id', $line->customer_wearer_id)
                 ->latest('id')
                 ->first();
 
-            if ($measurement) {
-                $measurement->restore();
-            } else {
-                $measurement = new OrderMeasurement(['order_line_id' => $line->id]);
-            }
+            $measurement?->restore();
         }
 
-        $measurement->fill(collect($prepared)->except('action')->all())->save();
+        $measurement ??= new OrderMeasurement(['order_line_id' => $line->id]);
+        $measurement->fill([
+            ...collect($prepared)->except(['action', 'retire_previous'])->all(),
+            'customer_wearer_id' => $line->customer_wearer_id,
+            'wearer_name_snapshot' => $line->wearer_name_snapshot,
+        ])->save();
     }
 
     private function initializeLineTemplate(array $line, Collection $catalogItems): array
@@ -523,7 +585,16 @@ final class OrderMeasurementService
         $profileId = (int) ($line['measurement_source_profile_id'] ?? 0);
         if ($profileId > 0) {
             $profile = $sourceProfiles->get($profileId);
-            if (! $customer || ! $profile) {
+            $wearer = $line['wearer'] ?? null;
+            $personalRevision = $profile && (
+                ($profile->customer_wearer_id === null
+                    && ($profile->profile_name === 'Default' || $existing?->source_measurement_profile_id === $profile->id))
+                || ($profile->wearer?->is_personal && $profile->wearer->customer_id === $customer?->id)
+            );
+            $ownsRevision = $wearer && ! $wearer->is_personal
+                ? $profile?->customer_wearer_id === $wearer->id
+                : $personalRevision;
+            if (! $customer || ! $ownsRevision) {
                 throw ValidationException::withMessages([
                     "lines.$lineIndex.measurement_source_profile_id" => __('The selected measurement profile does not belong to the selected customer.'),
                 ]);

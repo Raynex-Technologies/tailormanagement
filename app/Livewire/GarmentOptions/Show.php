@@ -97,8 +97,8 @@ class Show extends CategoriesIndex
 
         return view('livewire.garment-options.show', [
             'garmentType' => $category,
-            'measurements' => $this->tab === 'measurements' ? $category->measurementFields()->get() : collect(),
-            'groups' => $this->tab === 'customization' ? $category->optionGroups()->with('options')->orderBy('sort_order')->get() : collect(),
+            'measurements' => in_array($this->tab, ['overview', 'measurements'], true) ? $category->measurementFields()->get() : collect(),
+            'groups' => in_array($this->tab, ['overview', 'customization'], true) ? $category->optionGroups()->with('options')->orderBy('sort_order')->get() : collect(),
             'items' => $this->tab === 'items' && auth()->user()->can('order_catalog.view') ? $items->orderBy('name')->get() : collect(),
             'selectedFields' => $this->managingMeasurements ? MeasurementField::query()->whereKey(array_keys($this->measurementSettings))->orderBy('name')->get() : collect(),
             'availableFields' => $this->managingMeasurements ? MeasurementField::query()->active()

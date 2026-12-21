@@ -128,11 +128,31 @@
             }
             .no-print { display: none !important; }
         }
+        @if ($previewMode || (! $emailMode && ! $downloadMode))
+        @media screen and (max-width: 793px) {
+            .invoice-window { padding: 0; }
+            .invoice-window .invoice-shell {
+                width: 794px;
+                max-width: none;
+                zoom: var(--invoice-screen-scale, 1);
+                border-radius: 0;
+                box-shadow: none;
+            }
+        }
+        @endif
+        @if (! $emailMode && ! $downloadMode && ! $previewMode)
+        @media screen {
+            .invoice-window {
+                padding-top: 64px;
+            }
+            .print-btn {
+                z-index: 1;
+            }
+        }
+        @endif
         @if ($previewMode)
-        @media (max-width: 840px) {
-            body { padding: 0; }
+        @media screen and (max-width: 840px) {
             .invoice-shell {
-                width: 100%;
                 border: 0;
                 box-shadow: none;
             }
@@ -140,7 +160,7 @@
         @endif
     </style>
 </head>
-<body data-invoice-template="{{ $template->slug }}" @if ($previewMode) data-invoice-preview="true" @endif>
+<body @if ($previewMode || (! $emailMode && ! $downloadMode)) class="invoice-window" @endif data-invoice-template="{{ $template->slug }}" @if ($previewMode) data-invoice-preview="true" @endif>
     @if (! $emailMode && ! $downloadMode && ! $previewMode)
         <button class="print-btn no-print" onclick="window.print()">Print</button>
     @endif
@@ -163,5 +183,19 @@
             ]
         )
     </div>
+    @if ($previewMode || (! $emailMode && ! $downloadMode))
+        <script>
+            const invoicePage = document.querySelector('.invoice-shell');
+            const fitInvoicePage = () => {
+                const width = Math.max(invoicePage.offsetWidth, invoicePage.scrollWidth);
+                const scale = Math.min(1, document.documentElement.clientWidth / width);
+                invoicePage.style.setProperty('--invoice-screen-scale', scale);
+            };
+
+            fitInvoicePage();
+            window.addEventListener('resize', fitInvoicePage);
+            window.addEventListener('load', fitInvoicePage, { once: true });
+        </script>
+    @endif
 </body>
 </html>

@@ -1,37 +1,18 @@
-<flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" wire:navigate icon="home" />
-        <flux:breadcrumbs.item href="{{ route('reports.index') }}" wire:navigate>{{ __('Reports') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Orders Report') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
-
-    {{-- Header --}}
-    <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-6 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div class="flex items-start gap-4">
-                <div class="flex items-center justify-center size-12 rounded-xl bg-blue-100 dark:bg-blue-900/30">
-                    <i class="fa-duotone fa-file-lines size-6 text-blue-600 dark:text-blue-400"></i>
-                </div>
-                <div>
-                    <h1 class="text-xl font-bold text-zinc-900 dark:text-white">{{ __('Orders Report') }}</h1>
-                    <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Order status, turnaround time, and value analysis.') }}</p>
-                </div>
-            </div>
-            @can('reports.export')
-                <flux:button wire:click="export" variant="primary" size="sm">
-                    <i class="fa-duotone fa-download mr-1.5 size-4"></i>
-                    {{ __('Export CSV') }}
-                </flux:button>
-            @endcan
-        </div>
-    </div>
+<flux:main class="studio-workspace min-w-0 space-y-4">
+    <x-reports.workspace-header :title="__('Orders Report')" :subtitle="__('Review order volumes, production statuses, and order values over time.')">
+    @can('reports.export')
+        <flux:button wire:click="export" variant="primary" size="sm">
+            <i class="fa-duotone fa-download mr-1.5 size-4"></i>
+            {{ __('Export CSV') }}
+        </flux:button>
+    @endcan
+    </x-reports.workspace-header>
 
     {{-- Filters --}}
     <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <flux:input wire:model.live="dateFrom" type="date" label="{{ __('From Date') }}" />
-            <flux:input wire:model.live="dateTo" type="date" label="{{ __('To Date') }}" />
+        <div class="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-report-filters>
+            <flux:input wire:model.live="dateFrom" type="date" class="min-w-0 w-full" label="{{ __('From Date') }}" />
+            <flux:input wire:model.live="dateTo" type="date" class="min-w-0 w-full" label="{{ __('To Date') }}" />
             <flux:select wire:model.live="status" label="{{ __('Status') }}">
                 <option value="">{{ __('All Statuses') }}</option>
                 @foreach($this->statuses as $s)
@@ -52,7 +33,7 @@
             </flux:select>
             <div class="flex items-end gap-2">
                 <flux:input wire:model.live.debounce.300ms="search" placeholder="{{ __('Search...') }}" icon="magnifying-glass" class="flex-1" />
-                <flux:button wire:click="resetFilters" variant="ghost" size="sm">
+                <flux:button wire:click="resetFilters" variant="outline" size="sm" class="w-full sm:w-auto">
                     <i class="fa-duotone fa-xmark size-4"></i>
                 </flux:button>
             </div>
@@ -112,7 +93,7 @@
             </div>
         </div>
 
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto custom-scrollbar-light" role="region" tabindex="0" aria-label="{{ __('Order report results') }}">
             <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                 <thead>
                     <tr class="text-left text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -135,7 +116,7 @@
                         @endphp
                         <tr class="text-sm text-zinc-900 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                             <td class="px-4 py-3 whitespace-nowrap">
-                                <a href="{{ route('orders.show', $row->id) }}" wire:navigate class="font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300">
+                                <a href="{{ route('orders.show', $row->id) }}" wire:navigate class="font-medium studio-link">
                                     {{ $row->order_no }}
                                 </a>
                             </td>

@@ -1,26 +1,26 @@
 <div class="mx-auto max-w-5xl space-y-5">
-    <x-orders.workspace-header
+    <x-studio.workspace-header data-orders-workspace-header
         class="!mb-0"
         :title="$itemId ? __('Edit Catalog Item') : __('New Catalog Item')"
         :subtitle="__('Define how this garment or service behaves when it is later added to an order.')"
     >
         <x-slot:breadcrumbs>
             <flux:breadcrumbs class="text-white/70">
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" class="!text-white/70 hover:!text-white" wire:navigate />
                 <flux:breadcrumbs.item :href="route('orders.index')" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Orders') }}</flux:breadcrumbs.item>
                 <flux:breadcrumbs.item :href="route('order-catalog.index', ['tab' => 'items'])" class="!text-white/70 hover:!text-white" wire:navigate>{{ __('Order Catalog') }}</flux:breadcrumbs.item>
                 <flux:breadcrumbs.item class="!text-white">{{ $itemId ? __('Edit Item') : __('New Item') }}</flux:breadcrumbs.item>
             </flux:breadcrumbs>
         </x-slot:breadcrumbs>
 
-    </x-orders.workspace-header>
+    </x-studio.workspace-header>
     <x-orders.catalog-navigation active="items" />
 
     <form id="catalog-item-form" wire:submit="save" class="space-y-5">
         <section class="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-zinc-900 sm:p-6">
             <h2 class="font-semibold text-zinc-900 dark:text-white">{{ __('Basic information') }}</h2>
             <div class="mt-5 grid gap-5 md:grid-cols-2">
-                <div class="md:col-span-2"><flux:input wire:model="name" label="{{ __('Name') }}" required />@error('name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
+                <div class="md:col-span-2"><flux:input wire:model.live.blur="name" label="{{ __('Name') }}" required />@error('name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
                 <div class="md:col-span-2"><flux:textarea wire:model="description" label="{{ __('Description') }}" rows="4" />@error('description')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
                 <div><flux:select wire:model.live="type" label="{{ __('Type') }}" required><flux:select.option value="garment">{{ __('Garment') }}</flux:select.option><flux:select.option value="service">{{ __('Service') }}</flux:select.option></flux:select>@error('type')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
                 <div><x-money-input wire:model.blur="defaultSellingPrice" min="0" step="0.01" label="{{ __('Default selling price (TZS)') }}" required />@error('defaultSellingPrice')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror</div>
@@ -76,12 +76,31 @@
             @if (! $availableAllBranches)
                 <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     @foreach ($branches as $branch)
-                        <label class="flex items-center gap-2 rounded-xl border border-zinc-200 p-3 text-sm dark:border-white/10"><input type="checkbox" wire:model="branchIds" value="{{ $branch->id }}" class="rounded border-zinc-300" @disabled(! $isGlobalAdmin)>{{ $branch->name }}</label>
+                        <label class="flex items-center gap-2 rounded-xl border border-zinc-200 p-3 text-sm dark:border-white/10"><input type="checkbox" wire:model.live="branchIds" value="{{ $branch->id }}" class="rounded border-zinc-300" @disabled(! $isGlobalAdmin)>{{ $branch->name }}</label>
                     @endforeach
                 </div>
             @endif
             @error('branchIds')<p class="mt-2 text-sm text-red-600">{{ $message }}</p>@enderror
         </section>
+
+        <x-orders.catalog-preview>
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+                <p class="font-semibold wrap-anywhere">{{ filled($name) ? $name : __('Unnamed item') }}</p>
+                @if (is_numeric($defaultSellingPrice))
+                    <p class="font-medium tabular-nums">{{ money_currency($defaultSellingPrice) }}</p>
+                @endif
+            </div>
+            <p class="mt-1">{{ $type === 'garment' ? __('Garment') : __('Service') }} · {{ $quantityBehavior === 'individual' ? __('One configurable line per unit') : __('Multiple units on one line') }}</p>
+            @if ($type === 'garment' && ($previewCategory = $garmentCategories->firstWhere('id', $garmentCategoryId)))
+                <p class="mt-1 wrap-anywhere">{{ $previewCategory->name }}{{ $previewCategory->is_active ? '' : ' · '.__('Archived garment type') }}</p>
+            @endif
+            @if ($type === 'garment' && $requiresMeasurements)
+                <p class="mt-1">{{ __('Measurement entry enabled') }}</p>
+            @endif
+            <p class="mt-1 wrap-anywhere">
+                {{ $availableAllBranches ? __('Available at all branches') : ($branches->whereIn('id', $branchIds)->pluck('name')->implode(', ') ?: __('Select a branch')) }}
+            </p>
+        </x-orders.catalog-preview>
 
         <section class="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-zinc-900" data-form-actions="catalog-item">
             <div class="grid gap-2 sm:grid-flow-col sm:auto-cols-max sm:justify-end">

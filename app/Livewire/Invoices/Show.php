@@ -13,6 +13,7 @@ use App\Support\Orders\OrderPackagePresenter;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Component;
 
 #[Layout('layouts.app.sidebar')]
@@ -355,6 +356,21 @@ class Show extends Component
                 && $this->invoice->due_date->isPast()
                 && $financialSummary['balance'] > 0,
         ])->title($this->getTitle());
+    }
+
+    #[On('invoice-payment-recorded')]
+    public function refreshPaymentSummary(int $paymentId): void
+    {
+        $this->authorize('view', $this->invoice);
+        $this->invoice = $this->loadInvoiceRelations($this->invoice->fresh());
+
+        $payment = $this->invoice->order?->payments()
+            ->where('received_by', auth()->id())
+            ->find($paymentId);
+
+        if ($payment) {
+            session()->now('success', __('Payment recorded successfully.'));
+        }
     }
 
     protected function loadInvoiceRelations(Invoice $invoice): Invoice

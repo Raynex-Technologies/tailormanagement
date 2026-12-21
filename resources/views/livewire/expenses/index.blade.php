@@ -1,11 +1,19 @@
 <flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('Expenses') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Expenses')" :subtitle="__('Track and manage business expenses.')">
+        <x-slot:meta>
+            <x-administration.branch-scope />
+        </x-slot:meta>
 
-    {{-- Flash Messages --}}
+        <x-slot:actions>
+            @can('expenses.manage')
+                <flux:button variant="primary" :href="route('expenses.create')" wire:navigate>
+                    <x-icon name="add" class="mr-1 size-4" />
+                    {{ __('New Expense') }}
+                </flux:button>
+            @endcan
+        </x-slot:actions>
+    </x-studio.workspace-header>
+
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle">
             {{ session('success') }}
@@ -17,22 +25,6 @@
             {{ session('error') }}
         </flux:callout>
     @endif
-
-    {{-- Header --}}
-    <flux:card>
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('Expenses') }}</flux:heading>
-                <flux:text class="text-zinc-500">{{ __('Track and manage business expenses.') }}</flux:text>
-            </div>
-            @can('expenses.manage')
-                <flux:button variant="primary" :href="route('expenses.create')" wire:navigate>
-                    <x-icon name="add" class="mr-1 size-4" />
-                    {{ __('New Expense') }}
-                </flux:button>
-            @endcan
-        </div>
-    </flux:card>
 
     {{-- Summary Cards --}}
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -142,76 +134,78 @@
                 <flux:text class="text-zinc-500">{{ __('Create a new expense to get started.') }}</flux:text>
             </div>
         @else
-            <flux:table>
-                <flux:table.columns>
-                    <flux:table.column>{{ __('Date') }}</flux:table.column>
-                    <flux:table.column>{{ __('Category') }}</flux:table.column>
-                    <flux:table.column>{{ __('Subcategory') }}</flux:table.column>
-                    <flux:table.column>{{ __('Vendor') }}</flux:table.column>
-                    <flux:table.column>{{ __('Amount') }}</flux:table.column>
-                    <flux:table.column>{{ __('Capital') }}</flux:table.column>
-                    <flux:table.column>{{ __('Created By') }}</flux:table.column>
-                    <flux:table.column></flux:table.column>
-                </flux:table.columns>
+            <div class="overflow-x-auto [&_ui-table-scroll-area]:overflow-visible" role="region" tabindex="0" aria-label="{{ __('Expense register') }}">
+                <flux:table>
+                    <flux:table.columns>
+                        <flux:table.column>{{ __('Date') }}</flux:table.column>
+                        <flux:table.column>{{ __('Category') }}</flux:table.column>
+                        <flux:table.column>{{ __('Subcategory') }}</flux:table.column>
+                        <flux:table.column>{{ __('Vendor') }}</flux:table.column>
+                        <flux:table.column>{{ __('Amount') }}</flux:table.column>
+                        <flux:table.column>{{ __('Capital') }}</flux:table.column>
+                        <flux:table.column>{{ __('Created By') }}</flux:table.column>
+                        <flux:table.column></flux:table.column>
+                    </flux:table.columns>
 
-                <flux:table.rows>
-                    @foreach ($expenses as $expense)
-                        <flux:table.row wire:key="exp-{{ $expense->source_type }}-{{ $expense->source_id }}">
-                            <flux:table.cell class="font-medium">
-                                {{ \Carbon\Carbon::parse($expense->expense_date)->format('M d, Y') }}
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                @if ($expense->category_name)
-                                    <flux:badge color="zinc" size="sm">{{ $expense->category_name }}</flux:badge>
-                                @else
-                                    <span class="text-zinc-400">{{ __('Uncategorized') }}</span>
-                                @endif
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                {{ $expense->subcategory_name ?? '-' }}
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                {{ $expense->vendor ?? '-' }}
-                            </flux:table.cell>
-                            <flux:table.cell class="font-mono text-red-600 dark:text-red-400">
-                                {{ money_tzs($expense->amount) }}
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                @if ($expense->allocation_no && $expense->capital_allocation_id)
-                                    <a href="{{ route('capital.show', $expense->capital_allocation_id) }}" class="text-indigo-600 hover:text-indigo-800 dark:text-indigo-400" wire:navigate>
-                                        <flux:badge color="green" size="sm">
-                                            {{ $expense->allocation_no }}
-                                        </flux:badge>
-                                    </a>
-                                @else
-                                    <span class="text-zinc-400">-</span>
-                                @endif
-                            </flux:table.cell>
-                            <flux:table.cell class="text-sm text-zinc-500">
-                                {{ $expense->created_by_name ?? 'N/A' }}
-                            </flux:table.cell>
-                            <flux:table.cell>
-                                <div class="flex items-center gap-1">
-                                    @if ($expense->source_type === 'expense' && $expense->expense_id)
-                                        <flux:button size="xs" variant="ghost" :href="route('expenses.show', $expense->expense_id)" wire:navigate>
-                                            <x-icon name="visibility" class="size-4" />
-                                        </flux:button>
-                                        @can('expenses.manage')
-                                            <flux:button size="xs" variant="ghost" :href="route('expenses.edit', $expense->expense_id)" wire:navigate>
-                                                <x-icon name="edit" class="size-4" />
-                                            </flux:button>
-                                        @endcan
-                                    @elseif ($expense->source_type === 'order_expense' && $expense->order_id)
-                                        <flux:button size="xs" variant="ghost" :href="route('orders.show', $expense->order_id)" wire:navigate title="{{ __('View order') }}">
-                                            <x-icon name="visibility" class="size-4" />
-                                        </flux:button>
+                    <flux:table.rows>
+                        @foreach ($expenses as $expense)
+                            <flux:table.row wire:key="exp-{{ $expense->source_type }}-{{ $expense->source_id }}">
+                                <flux:table.cell class="font-medium">
+                                    {{ \Carbon\Carbon::parse($expense->expense_date)->format('M d, Y') }}
+                                </flux:table.cell>
+                                <flux:table.cell>
+                                    @if ($expense->category_name)
+                                        <flux:badge color="zinc" size="sm">{{ $expense->category_name }}</flux:badge>
+                                    @else
+                                        <span class="text-zinc-400">{{ __('Uncategorized') }}</span>
                                     @endif
-                                </div>
-                            </flux:table.cell>
-                        </flux:table.row>
-                    @endforeach
-                </flux:table.rows>
-            </flux:table>
+                                </flux:table.cell>
+                                <flux:table.cell>
+                                    {{ $expense->subcategory_name ?? '-' }}
+                                </flux:table.cell>
+                                <flux:table.cell>
+                                    {{ $expense->vendor ?? '-' }}
+                                </flux:table.cell>
+                                <flux:table.cell class="font-mono text-red-600 dark:text-red-400">
+                                    {{ money_tzs($expense->amount) }}
+                                </flux:table.cell>
+                                <flux:table.cell>
+                                    @if ($expense->allocation_no && $expense->capital_allocation_id)
+                                        <a href="{{ route('capital.show', $expense->capital_allocation_id) }}" class="text-indigo-600 hover:text-indigo-800 dark:text-indigo-400" wire:navigate>
+                                            <flux:badge color="green" size="sm">
+                                                {{ $expense->allocation_no }}
+                                            </flux:badge>
+                                        </a>
+                                    @else
+                                        <span class="text-zinc-400">-</span>
+                                    @endif
+                                </flux:table.cell>
+                                <flux:table.cell class="text-sm text-zinc-500">
+                                    {{ $expense->created_by_name ?? 'N/A' }}
+                                </flux:table.cell>
+                                <flux:table.cell>
+                                    <div class="flex items-center gap-1">
+                                        @if ($expense->source_type === 'expense' && $expense->expense_id)
+                                            <flux:button size="xs" variant="ghost" :href="route('expenses.show', $expense->expense_id)" wire:navigate>
+                                                <x-icon name="visibility" class="size-4" />
+                                            </flux:button>
+                                            @can('expenses.manage')
+                                                <flux:button size="xs" variant="ghost" :href="route('expenses.edit', $expense->expense_id)" wire:navigate>
+                                                    <x-icon name="edit" class="size-4" />
+                                                </flux:button>
+                                            @endcan
+                                        @elseif ($expense->source_type === 'order_expense' && $expense->order_id)
+                                            <flux:button size="xs" variant="ghost" :href="route('orders.show', $expense->order_id)" wire:navigate title="{{ __('View order') }}">
+                                                <x-icon name="visibility" class="size-4" />
+                                            </flux:button>
+                                        @endif
+                                    </div>
+                                </flux:table.cell>
+                            </flux:table.row>
+                        @endforeach
+                    </flux:table.rows>
+                </flux:table>
+            </div>
 
             <div class="mt-4 flex items-center justify-between">
                 <div class="flex items-center gap-2">

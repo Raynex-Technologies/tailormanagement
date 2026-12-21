@@ -147,6 +147,22 @@ class TwilioWhatsAppTest extends TestCase
         $this->webhook($i, array_replace($params, ['To' => 'whatsapp:+255799999999']))->assertForbidden();
     }
 
+    public function test_signed_stop_withdraws_consent_before_the_webhook_job_runs(): void
+    {
+        Queue::fake();
+        $integration = $this->integration();
+        $customer = \App\Models\Customer::factory()->for($this->branch)->create([
+            'phone' => '+255700000000', 'whatsapp_opted_in_at' => now(), 'whatsapp_marketing_opted_in_at' => now(),
+        ]);
+        $parameters = ['AccountSid' => $integration->twilio_account_sid, 'MessageSid' => $this->sid('SM'),
+            'From' => 'whatsapp:'.$customer->phone, 'To' => 'whatsapp:'.$integration->twilio_from, 'Body' => 'STOP', 'SmsStatus' => 'received'];
+        $this->webhook($integration, $parameters)->assertOk();
+        $this->webhook($integration, $parameters)->assertOk();
+        $this->assertNull($customer->fresh()->whatsapp_opted_in_at);
+        $this->assertNull($customer->fresh()->whatsapp_marketing_opted_in_at);
+        $this->assertDatabaseCount('whatsapp_consent_changes', 1);
+    }
+
     public function test_delivery_callback_advances_linked_log_and_does_not_regress_read(): void
     {
         Queue::fake();
@@ -220,6 +236,60 @@ class TwilioWhatsAppTest extends TestCase
         $this->assertNotSame($log->id, $retry->id);
         $this->assertSame($retry->id, $service->retryFailedLog($log, auth()->user())->id);
         Http::assertNothingSent();
+    }
+
+    public function test_queued_notification_checks_consent_and_recipient_again(): void
+    {
+        Queue::fake();
+        $template = $this->approved();
+        $customer = \App\Models\Customer::factory()->for($this->branch)->create([
+            'phone' => '+255700000000', 'whatsapp_opted_in_at' => now(),
+        ]);
+        $order = \App\Models\Order::factory()->for($customer)->create(['branch_id' => $this->branch->id]);
+        Livewire::test(WhatsappConfigurations::class)
+            ->set('notificationMode', 'whatsapp')->set('notificationTemplate', $template->id)
+            ->call('saveNotificationRoute')->assertHasNoErrors();
+        $this->assertSame($template->id, $template->integration->fresh()->notification_routes['order_ready']['template_id']);
+
+        \App\Support\BranchContext::clearActiveBranch();
+        $values = ['customer_name' => 'Amina', 'order_number' => $order->order_no];
+        $sms = app(\App\Services\Sms\SmsService::class);
+        $first = $sms->sendTemplate('order_ready', $customer->phone, $values, $order);
+        $second = $sms->sendTemplate('order_ready', $customer->phone, $values, $order);
+        $this->assertNotNull($first->whatsapp_message_id);
+        $customer->update(['whatsapp_opted_in_at' => null]);
+        (new SendWhatsappMessage($first->whatsapp_message_id))->handle(app(WhatsAppProvider::class), app(WhatsAppPhoneNormalizer::class));
+        $this->assertSame('whatsapp_opt_in_required', $first->fresh()->skip_reason);
+
+        $order->update(['customer_id' => \App\Models\Customer::factory()->for($this->branch)->create()->id]);
+        (new SendWhatsappMessage($second->whatsapp_message_id))->handle(app(WhatsAppProvider::class), app(WhatsAppPhoneNormalizer::class));
+        $this->assertSame('whatsapp_recipient_changed', $second->fresh()->skip_reason);
+        Http::assertNothingSent();
+    }
+
+    public function test_approved_content_import_verifies_the_saved_draft_and_records_provider_category(): void
+    {
+        $template = $this->draft();
+        $sid = $this->sid('HX');
+        Http::fake([
+            '*/Content/'.$sid.'/ApprovalRequests' => Http::response(['whatsapp' => [
+                'status' => 'approved', 'name' => $template->name, 'category' => 'Marketing',
+            ]]),
+            '*/Content/'.$sid => Http::response([
+                'sid' => $sid, 'account_sid' => $template->integration->twilio_account_sid,
+                'friendly_name' => $template->name, 'language' => $template->language,
+                'variables' => $template->components[0]['examples'],
+                'types' => ['twilio/text' => ['body' => $template->components[0]['text']]],
+            ]),
+        ]);
+        Livewire::test(Builder::class, ['template' => $template->id])
+            ->set('recovery_content_sid', $sid)->call('importApprovedContent')->assertHasNoErrors();
+
+        $linked = $template->fresh();
+        $this->assertSame($sid, $linked->twilio_content_sid);
+        $this->assertSame('MARKETING', $linked->meta_status_details['twilio_category']);
+        $this->assertTrue($linked->isSendable());
+        Http::assertSentCount(2);
     }
 
     public function test_uncertain_creation_does_not_repeat_and_can_recover_verified_content(): void

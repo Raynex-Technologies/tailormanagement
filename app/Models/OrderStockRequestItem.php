@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -56,7 +57,7 @@ class OrderStockRequestItem extends Model
     {
         $stock = $this->inventory_stock_unit_id ? $this->stockUnit?->stock : ($this->inventoryItem?->variant_mode === 'simple' ? $this->inventoryItem?->stock : null);
 
-        return (string) \Brick\Math\BigDecimal::of($stock?->qty_on_hand ?? 0)->minus($stock?->qty_reserved ?? 0);
+        return (string) BigDecimal::of($stock?->qty_on_hand ?? 0)->minus($stock?->qty_reserved ?? 0);
     }
 
     public function stockUnit(): BelongsTo
@@ -78,7 +79,7 @@ class OrderStockRequestItem extends Model
      */
     public function getRemainingToIssueAttribute(): float
     {
-        return max(0, (float) $this->qty_approved - (float) $this->qty_issued);
+        return max(0, BigDecimal::of($this->qty_approved ?? '0')->minus($this->qty_issued ?? '0')->toFloat());
     }
 
     /**

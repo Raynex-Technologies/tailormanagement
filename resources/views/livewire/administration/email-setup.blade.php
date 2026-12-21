@@ -1,10 +1,14 @@
 <div>
     <flux:main class="p-0">
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('Dashboard') }}</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>{{ __('Administration') }}</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>{{ __('Email Setup') }}</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
+        <x-studio.workspace-header :title="__('Email Setup')" :subtitle="__('Configure outgoing mail, sender details, and customer email templates.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item :href="route('dashboard')" wire:navigate>{{ __('Dashboard') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ __('Administration') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ __('Email Setup') }}</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
+        </x-studio.workspace-header>
 
         @if (session('success'))
             <flux:callout class="mt-4" variant="success" icon="check-circle">
@@ -17,13 +21,6 @@
                 {{ session('error') }}
             </flux:callout>
         @endif
-
-        <div class="mt-4">
-            <flux:heading size="xl">{{ __('Email Setup') }}</flux:heading>
-            <flux:text class="text-zinc-500 dark:text-zinc-400">
-                {{ __('Manage sender details and customer-facing email templates for storefront checkout and invoices.') }}
-            </flux:text>
-        </div>
 
         <x-administration.settings-navigation active="email" />
 

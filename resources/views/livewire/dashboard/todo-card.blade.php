@@ -1,10 +1,10 @@
-<div class="rounded-2xl bg-white dark:bg-zinc-800/50 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50 overflow-hidden">
+<div class="studio-panel studio-panel-flush overflow-hidden">
     {{-- Header --}}
     <div class="border-b border-zinc-100 dark:border-zinc-700/50 px-5 py-4">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
                 <h2 class="text-lg font-semibold text-zinc-900 dark:text-white">{{ __('My Tasks') }}</h2>
-                <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Personal to-do list') }}</p>
+                <p class="studio-muted text-sm">{{ __('Personal to-do list') }}</p>
             </div>
             <div class="flex items-center gap-2">
                 {{-- Sort Dropdown --}}
@@ -29,10 +29,9 @@
                 {{-- Add Task Button --}}
                 <button
                     wire:click="openModal"
-                    class="flex items-center justify-center size-9 rounded-xl transition-all hover:shadow-lg"
-                    style="background: linear-gradient(135deg, #A3E635 0%, #84CC16 100%); color: #1E1F2E;"
+                    class="studio-primary" aria-label="{{ __('Add task') }}" title="{{ __('Add task') }}"
                 >
-                    <i class="fa-duotone fa-plus size-5"></i>
+                    <x-studio.icon name="add" class="size-5" />
                 </button>
             </div>
         </div>
@@ -49,12 +48,13 @@
                     $isOverdue = $todo->isOverdue();
                 @endphp
                 <div
-                    class="group flex items-start gap-3 rounded-xl px-3 py-3 transition-all border {{ $todo->is_done ? 'opacity-50 border-transparent' : ($isOverdue ? 'border-red-200 dark:border-red-800/50 bg-red-50/50 dark:bg-red-900/10' : 'border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-700/30') }}"
+                    class="group flex items-start gap-3 rounded-xl px-3 py-3 transition-all border {{ $todo->is_done ? 'border-transparent' : ($isOverdue ? 'border-red-200 dark:border-red-800/50 bg-red-50/50 dark:bg-red-900/10' : 'border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-700/30') }}"
                     wire:key="todo-{{ $todo->id }}"
                 >
                     {{-- Checkbox --}}
                     <button
                         wire:click="toggleDone({{ $todo->id }})"
+                        aria-label="{{ $todo->is_done ? __('Reopen :task', ['task' => $todo->title]) : __('Complete :task', ['task' => $todo->title]) }}"
                         class="flex items-center justify-center size-5 shrink-0 rounded-md border-2 transition-all mt-1
                             {{ $todo->is_done
                                 ? 'border-lime-500 bg-lime-500 text-white shadow-sm'
@@ -62,7 +62,7 @@
                         style="{{ $todo->is_done ? 'box-shadow: 0 2px 8px rgba(163, 230, 53, 0.3);' : '' }}"
                     >
                         @if ($todo->is_done)
-                            <i class="fa-duotone fa-check size-3"></i>
+                            <x-studio.icon name="check" class="size-3" />
                         @endif
                     </button>
 
@@ -76,7 +76,7 @@
                         {{-- Countdown / Due Time (below title) --}}
                         @if ($remaining && !$todo->is_done)
                             <div class="mt-1 flex items-center gap-1.5">
-                                <i class="fa-duotone fa-clock size-3.5 {{ $isOverdue ? 'text-red-500' : 'text-zinc-400' }}"></i>
+                                <x-studio.icon name="time" class="size-3.5 {{ $isOverdue ? 'text-red-500' : 'text-zinc-400' }}" />
                                 @if(!$isOverdue && $remainingSeconds && $remainingSeconds < 3600)
                                     {{-- Live countdown for tasks under 1 hour --}}
                                     <span
@@ -127,25 +127,25 @@
                                 wire:click="editTask({{ $todo->id }})"
                                 class="flex items-center justify-center size-6 rounded-lg text-zinc-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all"
                             >
-                                <i class="fa-duotone fa-pen-to-square size-3.5"></i>
+                                <x-studio.icon name="edit" class="size-3.5" />
                             </button>
                             <button
                                 wire:click="deleteTask({{ $todo->id }})"
                                 wire:confirm="{{ __('Are you sure you want to delete this task?') }}"
                                 class="flex items-center justify-center size-6 rounded-lg text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
                             >
-                                <i class="fa-duotone fa-xmark size-3.5"></i>
+                                <x-studio.icon name="close" class="size-3.5" />
                             </button>
                         </div>
                     </div>
                 </div>
             @empty
-                <div class="py-10 text-center">
-                    <div class="flex items-center justify-center size-14 rounded-2xl mx-auto mb-3" style="background: rgba(163, 230, 53, 0.1);">
-                        <i class="fa-duotone fa-circle-check size-7" style="color: #84CC16;"></i>
+                <div class="grid min-h-40 place-content-center gap-2 py-8 text-center">
+                    <div class="studio-dashboard-tasks-empty mx-auto mb-2 grid size-14 place-items-center rounded-2xl">
+                        <x-studio.icon name="done" class="size-6" />
                     </div>
-                    <p class="text-sm font-medium text-zinc-900 dark:text-white">{{ __('All caught up!') }}</p>
-                    <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Click + to add a task') }}</p>
+                    <p class="font-medium">{{ __('All caught up!') }}</p>
+                    <p class="studio-muted text-sm">{{ __('Use Add task to start a new task.') }}</p>
                 </div>
             @endforelse
         </div>
@@ -293,7 +293,7 @@
                                     wire:confirm="{{ __('Delete this category?') }}"
                                     class="text-zinc-400 hover:text-red-500"
                                 >
-                                    <i class="fa-duotone fa-xmark size-4"></i>
+                                    <x-studio.icon name="close" class="size-4" />
                                 </button>
                             </div>
                         @endforeach

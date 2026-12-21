@@ -2,32 +2,23 @@
 
 namespace Tests\Feature\Auth;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Models\User;
 use Tests\TestCase;
 
 class RegistrationTest extends TestCase
 {
-    use RefreshDatabase;
-
-    public function test_registration_screen_can_be_rendered(): void
+    public function test_public_customer_registration_is_unavailable_in_this_release(): void
     {
-        $response = $this->get(route('register'));
-
-        $response->assertOk();
-    }
-
-    public function test_new_users_can_register(): void
-    {
-        $response = $this->post(route('register.store'), [
-            'name' => 'John Doe',
-            'email' => 'test@example.com',
+        $this->get(route('login'))->assertOk()->assertDontSee('Sign up');
+        $this->get('/register')->assertNotFound();
+        $this->post('/register', [
+            'name' => 'Sample Customer',
+            'email' => 'sample-registration@example.test',
             'password' => 'password',
             'password_confirmation' => 'password',
-        ]);
+        ])->assertNotFound();
 
-        $response->assertSessionHasNoErrors()
-            ->assertRedirect(route('storefront.account.dashboard', absolute: false));
-
-        $this->assertAuthenticated();
+        $this->assertGuest();
+        $this->assertDatabaseMissing(User::class, ['email' => 'sample-registration@example.test']);
     }
 }

@@ -1,9 +1,14 @@
-<flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('Customers') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<flux:main class="studio-workspace space-y-5">
+    <x-studio.workspace-header :title="__('Customers')" :subtitle="__('Manage customer profiles and contacts.')">
+
+        <x-slot:actions>
+            @if ($canCreate)
+                <flux:button variant="primary" wire:click="openCreateModal">
+                    <x-studio.icon name="add" class="size-4" /> {{ __('New Customer') }}
+                </flux:button>
+            @endif
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     {{-- Flash Messages --}}
     @if (session('success'))
@@ -18,33 +23,10 @@
         </flux:callout>
     @endif
 
-    {{-- Header --}}
-    <flux:card>
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('Customers') }}</flux:heading>
-                <flux:text class="text-zinc-500">{{ __('Manage customer profiles and contacts.') }}</flux:text>
-            </div>
-            @if ($canCreate)
-                <flux:button variant="primary" wire:click="openCreateModal">
-                    <x-icon name="add" class="mr-1 size-4" />
-                    {{ __('New Customer') }}
-                </flux:button>
-            @endif
-        </div>
-    </flux:card>
-
-    {{-- Stats --}}
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <flux:card>
-            <flux:text class="text-sm text-zinc-500">{{ __('Total Customers') }}</flux:text>
-            <flux:heading size="lg" class="mt-1">{{ number_format($stats['total']) }}</flux:heading>
-        </flux:card>
-        <flux:card>
-            <flux:text class="text-sm text-zinc-500">{{ __('Customers With Orders') }}</flux:text>
-            <flux:heading size="lg" class="mt-1">{{ number_format($stats['with_orders']) }}</flux:heading>
-        </flux:card>
-    </div>
+    <x-studio.metrics :aria-label="__('Customer totals')">
+        <x-studio.metric :label="__('Total Customers')" :value="number_format($stats['total'])" />
+        <x-studio.metric :label="__('Customers With Orders')" :value="number_format($stats['with_orders'])" />
+    </x-studio.metrics>
 
     {{-- Filters --}}
     <flux:card>
@@ -81,31 +63,31 @@
 
     {{-- Customers Table --}}
     <flux:card>
-        <div class="overflow-x-auto">
+        <div class="studio-table-scroll overflow-x-auto" tabindex="0" role="region" aria-label="{{ __('Customers table') }}">
             <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                 <thead>
                     <tr class="text-left text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                        <th class="px-4 py-3">{{ __('Code') }}</th>
-                        <th class="px-4 py-3">{{ __('Name') }}</th>
-                        <th class="px-4 py-3">{{ __('Phone') }}</th>
-                        <th class="px-4 py-3">{{ __('Email') }}</th>
-                        <th class="px-4 py-3">{{ __('Branch') }}</th>
-                        <th class="px-4 py-3">{{ __('Orders') }}</th>
-                        <th class="px-4 py-3 text-right">{{ __('Actions') }}</th>
+                        <th class="px-3 py-2.5">{{ __('Code') }}</th>
+                        <th class="px-3 py-2.5">{{ __('Name') }}</th>
+                        <th class="px-3 py-2.5">{{ __('Phone') }}</th>
+                        <th class="px-3 py-2.5">{{ __('Email') }}</th>
+                        <th class="px-3 py-2.5">{{ __('Branch') }}</th>
+                        <th class="px-3 py-2.5">{{ __('Orders') }}</th>
+                        <th class="px-3 py-2.5 text-right">{{ __('Actions') }}</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                     @forelse ($customers as $customer)
                         <tr class="text-sm text-zinc-900 hover:bg-zinc-50 dark:text-zinc-100 dark:hover:bg-zinc-800/50">
-                            <td class="px-4 py-3 font-mono text-xs">{{ $customer->code }}</td>
-                            <td class="px-4 py-3 font-medium">{{ $customer->name }}</td>
-                            <td class="px-4 py-3">{{ $customer->phone ?: '-' }}</td>
-                            <td class="px-4 py-3">{{ $customer->email ?: '-' }}</td>
-                            <td class="px-4 py-3">{{ $customer->branch?->name ?? '-' }}</td>
-                            <td class="px-4 py-3">
+                            <td class="px-3 py-2.5 tabular-nums text-xs">{{ $customer->code }}</td>
+                            <td class="px-3 py-2.5 font-medium min-w-32 max-w-64 [overflow-wrap:anywhere]">{{ $customer->name }}</td>
+                            <td class="px-3 py-2.5">{{ $customer->phone ?: '-' }}</td>
+                            <td class="px-3 py-2.5 max-w-60 [overflow-wrap:anywhere]">{{ $customer->email ?: '-' }}</td>
+                            <td class="px-3 py-2.5">{{ $customer->branch?->name ?? '-' }}</td>
+                            <td class="px-3 py-2.5">
                                 <flux:badge color="zinc" size="sm">{{ $customer->orders_count }}</flux:badge>
                             </td>
-                            <td class="px-4 py-3 text-right">
+                            <td class="px-3 py-2.5 text-right">
                                 @if ($canView)
                                     <div class="flex items-center justify-end gap-2">
                                         <flux:button size="xs" variant="ghost" :href="route('customers.show', $customer)" wire:navigate>
@@ -149,6 +131,7 @@
     </flux:card>
 
     {{-- Create/Edit Modal --}}
+    @can($editingId ? 'customers.update' : 'customers.create')
     <flux:modal wire:model="showFormModal" class="max-w-2xl">
         <div class="space-y-4">
             <flux:heading size="lg">
@@ -233,4 +216,5 @@
             </form>
         </div>
     </flux:modal>
+    @endcan
 </flux:main>

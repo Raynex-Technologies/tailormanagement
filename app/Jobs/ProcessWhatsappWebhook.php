@@ -16,6 +16,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
 
 class ProcessWhatsappWebhook implements ShouldQueue
 {
@@ -106,16 +107,22 @@ class ProcessWhatsappWebhook implements ShouldQueue
         $state = (string) ($status['status'] ?? '');
         if ($id === '' || ! in_array($state, ['sent', 'delivered', 'read', 'failed'], true)) {
             return;
-        } $message = WhatsappMessage::withoutGlobalScopes()->where('whatsapp_integration_id', $integration->id)->where('external_message_id', $id)->first();
-        if (! $message) {
-            if ($twilio) {
-                throw new \RuntimeException('Twilio status arrived before its outgoing message was recorded.');
-            }
-
-            return;
-        } $at = CarbonImmutable::createFromTimestampUTC((int) ($status['timestamp'] ?? now()->timestamp));
+        }
+        $at = CarbonImmutable::createFromTimestampUTC((int) ($status['timestamp'] ?? now()->timestamp));
         $error = $status['errors'][0] ?? [];
-        $lifecycle->apply($message, $state, $at, isset($error['code']) ? (string) $error['code'] : null, $state === 'failed' ? ($twilio ? 'Twilio reported that the message failed.' : $this->safeFailure($error)) : null);
+        DB::transaction(function () use ($integration, $id, $twilio, $state, $at, $error, $lifecycle): void {
+            $message = WhatsappMessage::withoutGlobalScopes()->where('whatsapp_integration_id', $integration->id)
+                ->where('external_message_id', $id)->where('direction', 'outbound')->lockForUpdate()->first();
+            if (! $message) {
+                if ($twilio) {
+                    throw new \RuntimeException('Twilio status arrived before its outgoing message was recorded.');
+                }
+
+                return;
+            }
+            $reason = $state === 'failed' ? ($twilio ? 'Twilio reported that the message failed.' : $this->safeFailure($error)) : null;
+            $lifecycle->apply($message, $state, $at, isset($error['code']) ? (string) $error['code'] : null, $reason);
+        });
     }
 
     protected function safeFailure(array $error): string

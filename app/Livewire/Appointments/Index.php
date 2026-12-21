@@ -11,7 +11,10 @@ use App\Models\AppointmentType;
 use App\Models\Branch;
 use App\Services\Appointments\AppointmentAvailabilityService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -20,14 +23,31 @@ class Index extends Component
 {
     use AuthorizesRequests, WithPagination;
 
+    #[Url]
     public string $search = '';
+
+    #[Url]
     public string $date = '';
+
+    #[Url]
     public string $status = '';
+
+    #[Url]
     public ?int $branchId = null;
+
+    #[Url]
     public ?int $appointmentTypeId = null;
     public int $perPage = 15;
 
     public ?int $selectedAppointmentId = null;
+
+    public bool $showDetails = false;
+
+    #[Locked]
+    public ?string $returnUrl = null;
+
+    #[Locked]
+    public ?string $returnLabel = null;
     public string $actionNote = '';
     public string $rescheduleDate = '';
     public string $selectedSlot = '';
@@ -38,8 +58,33 @@ class Index extends Component
     public function mount(): void
     {
         $this->authorize('viewAny', Appointment::class);
-        $this->date = now(AppointmentAvailabilityService::DEFAULT_TIMEZONE)->toDateString();
+        if (! request()->has('date') && $this->date === '') {
+            $this->date = now(AppointmentAvailabilityService::DEFAULT_TIMEZONE)->toDateString();
+        }
         $this->rescheduleDate = now(AppointmentAvailabilityService::DEFAULT_TIMEZONE)->addDay()->toDateString();
+
+        $from = request()->query('from');
+        $this->returnUrl = match ($from) {
+            'calendar' => route('calendar.index', [
+                'date' => request()->string('calendar_date')->value(),
+                'view' => request()->string('calendar_view')->value(),
+                'month' => request()->string('calendar_month')->value(),
+                'orders' => (int) request()->boolean('calendar_orders', true),
+                'bookings' => (int) request()->boolean('calendar_bookings', true),
+            ]),
+            'bookings' => route('admin.online-bookings.index', request()->only([
+                'search', 'status', 'bookingType', 'branchId', 'urgentOnly', 'page', 'booking',
+            ])),
+            default => null,
+        };
+        $this->returnLabel = match ($from) {
+            'calendar' => __('Back to Calendar'),
+            'bookings' => __('Back to Booking Queue'),
+            default => null,
+        };
+        if ($id = request()->integer('appointment')) {
+            $this->selectAppointment($id);
+        }
     }
 
     public function updating($property): void
@@ -55,6 +100,8 @@ class Index extends Component
         $this->authorize('view', $appointment);
 
         $this->selectedAppointmentId = $appointment->id;
+        $this->showDetails = true;
+        $this->resetValidation();
         $this->actionNote = '';
         $this->rescheduleDate = $appointment->scheduled_start_at->copy()->addDay()->toDateString();
         $this->selectedSlot = '';
@@ -115,7 +162,8 @@ class Index extends Component
     public function refreshSlots(): void
     {
         $appointment = $this->selectedAppointment();
-        if (! $appointment || ! $this->rescheduleDate) {
+        if (! $appointment || ! $this->rescheduleDate || ! auth()->user()->can('appointments.reschedule')
+            || ! in_array($appointment->status, Appointment::BLOCKING_STATUSES, true)) {
             $this->availableSlots = [];
             return;
         }
@@ -137,17 +185,69 @@ class Index extends Component
             'actionNote' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        $this->refreshSlots();
         $slot = collect($this->availableSlots)->firstWhere('start_at', $this->selectedSlot);
-        abort_if(! $slot, 422, 'Selected slot is unavailable.');
+        try {
+            if (! $slot) {
+                throw ValidationException::withMessages(['selectedSlot' => __('That time is no longer available.')]);
+            }
+            $action->execute($appointment, $slot['start_at'], $slot['end_at'], $this->actionNote ?: null, auth()->id());
+        } catch (ValidationException $exception) {
+            if (! isset($exception->errors()['selectedSlot']) && ! isset($exception->errors()['rescheduleStartAt'])) {
+                throw $exception;
+            }
 
-        $action->execute($appointment, $slot['start_at'], $slot['end_at'], $this->actionNote ?: null, auth()->id());
+            $this->selectedSlot = '';
+            $this->refreshSlots();
+            $this->addError('selectedSlot', __('That time is no longer available. Choose another time.'));
+
+            return;
+        }
         session()->flash('success', 'Appointment rescheduled.');
         $this->closeDetails();
     }
 
     public function closeDetails(): void
     {
-        $this->reset(['selectedAppointmentId', 'actionNote', 'selectedSlot', 'availableSlots']);
+        $this->reset(['showDetails', 'selectedAppointmentId', 'actionNote', 'selectedSlot', 'availableSlots']);
+        $this->resetValidation();
+    }
+
+    public function reviewCustomerReschedule(int $requestId, bool $approve, RescheduleAppointmentAction $action): void
+    {
+        $appointment = $this->selectedAppointmentOrFail();
+        $this->authorize('reschedule', Appointment::class);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($requestId, $approve, $action, $appointment): void {
+            $current = $this->baseAppointmentQuery()->lockForUpdate()->findOrFail($appointment->id);
+            $change = \App\Models\AppointmentRescheduleRequest::where('appointment_id', $current->id)
+                ->where('requested_by_type', 'customer')->where('requested_by_id', $current->customer_id)->lockForUpdate()->findOrFail($requestId);
+            if ($change->status !== 'pending') {
+                return;
+            }
+            if ($approve) {
+                $version = app(\App\Services\WhatsApp\CustomerMessageActions::class)->version($current);
+                $valid = \App\Models\CustomerMessageAction::query()->where('branch_id', $current->branch_id)
+                    ->where('subject_id', $current->id)->where('action', 'fitting')->where('subject_version', $version)
+                    ->where('customer_id', $current->customer_id)->where('response->request_id', $change->id)->exists();
+                if (! $valid || ! in_array($current->status, Appointment::SCHEDULED_STATUSES, true) || ! $change->requested_start_at->isFuture()) {
+                    throw ValidationException::withMessages(['rescheduleStartAt' => __('This request no longer matches the current fitting.')]);
+                }
+                $action->execute($current, $change->requested_start_at->toIso8601String(), $change->requested_end_at->toIso8601String(), userId: auth()->id());
+            }
+            $change->update([
+                'status' => $approve ? 'approved' : 'declined',
+                'reviewed_by' => auth()->id(),
+                'reviewed_at' => now(),
+            ]);
+        }, attempts: 3);
+        session()->flash('success', $approve ? __('Reschedule approved.') : __('Reschedule declined.'));
+    }
+
+    public function updatedShowDetails(bool $open): void
+    {
+        if (! $open) {
+            $this->closeDetails();
+        }
     }
 
     public function render()
@@ -157,10 +257,23 @@ class Index extends Component
             ->orderBy('scheduled_start_at')
             ->paginate($this->perPage);
 
+        $selected = $this->selectedAppointment();
+        $responses = $selected ? \App\Models\CustomerMessageAction::query()->where('action', 'fitting')
+            ->where('branch_id', $selected->branch_id)->where('customer_id', $selected->customer_id)
+            ->where('subject_id', $selected->id)->whereNotNull('responded_at')->latest('responded_at')->get() : collect();
+
         return view('livewire.appointments.index', [
             'appointments' => $appointments,
-            'selectedAppointment' => $this->selectedAppointment(),
-            'branches' => Branch::query()->active()->orderBy('name')->get(['id', 'name']),
+            'selectedAppointment' => $selected,
+            'fittingConfirmed' => $selected && $responses->contains(fn ($response) => $response->subject_version === app(\App\Services\WhatsApp\CustomerMessageActions::class)->version($selected)
+                && data_get($response->response, 'choice') === 'confirm'),
+            'customerReschedules' => $selected ? \App\Models\AppointmentRescheduleRequest::where('appointment_id', $selected->id)
+                ->where('requested_by_type', 'customer')->where('requested_by_id', $selected->customer_id)
+                ->where('status', 'pending')->orderBy('id')->get() : collect(),
+            'branches' => Branch::query()->active()
+                ->when(! auth()->user()->isGlobalAdmin(), fn ($query) => $query->whereKey(auth()->user()->branch_id))
+                ->orderBy('name')->get(['id', 'name']),
+            'timezone' => AppointmentAvailabilityService::DEFAULT_TIMEZONE,
             'types' => AppointmentType::query()->orderBy('sort_order')->get(['id', 'name']),
             'statuses' => ['requested', 'pending_approval', 'confirmed', 'declined', 'reschedule_requested', 'rescheduled', 'cancelled', 'completed', 'no_show'],
         ])->title(__('Appointments'));

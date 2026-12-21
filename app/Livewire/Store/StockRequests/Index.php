@@ -4,6 +4,7 @@ namespace App\Livewire\Store\StockRequests;
 
 use App\Enums\StockRequestStatus;
 use App\Models\OrderStockRequest;
+use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -41,6 +42,11 @@ class Index extends Component
         $this->resetPage();
     }
 
+    public function updatedPerPage(): void
+    {
+        $this->resetPage();
+    }
+
     public function clearFilters(): void
     {
         $this->reset(['search', 'statusFilter']);
@@ -49,8 +55,17 @@ class Index extends Component
 
     public function render()
     {
-        $query = OrderStockRequest::query()
-            ->with(['order.customer', 'requester', 'handler', 'items'])
+        $actor = auth()->user();
+        abort_unless($actor->can('stock_requests.view'), 403);
+
+        $visible = OrderStockRequest::query()
+            ->when(! $actor->isGlobalAdmin() && $actor->hasRole('tailor'), fn (Builder $query) => $query
+                ->where(fn (Builder $query) => $query->where('requested_by', $actor->id)
+                    ->orWhereHas('order', fn (Builder $orders) => $orders->forTailor($actor->id))));
+
+        $query = (clone $visible)
+            ->with(['order.customer', 'order.lines', 'requester', 'branch'])
+            ->withCount('items')
             ->search($this->search);
 
         // Apply status filter
@@ -61,7 +76,7 @@ class Index extends Component
         $requests = $query->latest()->paginate($this->perPage);
 
         // Get counts per status
-        $baseCounts = OrderStockRequest::query();
+        $baseCounts = $visible;
         $statusCounts = [
             'requested' => (clone $baseCounts)->status(StockRequestStatus::Requested)->count(),
             'approved' => (clone $baseCounts)->status(StockRequestStatus::Approved)->count(),

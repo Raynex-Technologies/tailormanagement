@@ -1,9 +1,27 @@
 <flux:main class="space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('Administration') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Branches') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+    <x-studio.workspace-header :title="__('Branches')" :subtitle="__('Manage business branches, review branch activity, and control which branches stay active.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item>{{ __('Administration') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ __('Branches') }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
+
+        <x-slot:meta>
+            {{ __('Management scope') }} &middot;
+            {{ auth()->user()->isGlobalAdmin() ? __('All branches') : (auth()->user()->branch?->name ?? __('No assigned branch')) }}
+        </x-slot:meta>
+
+        <x-slot:actions>
+            @if ($canManage)
+                <flux:button variant="primary" wire:click="openCreateModal">
+                    <x-icon name="add" class="mr-1 size-4" />
+                    {{ __('New Branch') }}
+                </flux:button>
+            @endif
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle">
@@ -16,24 +34,6 @@
             {{ session('error') }}
         </flux:callout>
     @endif
-
-    <flux:card>
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('Branches') }}</flux:heading>
-                <flux:text class="mt-1 text-zinc-500 dark:text-zinc-400">
-                    {{ __('Manage business branches, review branch activity, and control which branches stay active.') }}
-                </flux:text>
-            </div>
-
-            @if ($canManage)
-                <flux:button variant="primary" wire:click="openCreateModal">
-                    <x-icon name="add" class="mr-1 size-4" />
-                    {{ __('New Branch') }}
-                </flux:button>
-            @endif
-        </div>
-    </flux:card>
 
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <flux:card>
@@ -82,7 +82,7 @@
     </flux:card>
 
     <flux:card>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" role="region" tabindex="0" aria-label="{{ __('Branch register') }}">
             <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                 <thead>
                     <tr class="text-left text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">

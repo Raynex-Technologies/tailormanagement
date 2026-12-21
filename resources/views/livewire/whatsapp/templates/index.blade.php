@@ -1,23 +1,21 @@
 <div>
     <flux:main class="space-y-6 p-0">
-        <section class="overflow-hidden rounded-2xl p-5 text-white shadow-lg sm:p-6" style="background: linear-gradient(135deg, var(--tm-hero) 0%, color-mix(in srgb, var(--tm-hero) 88%, #ffffff 12%) 100%);" data-theme-hero data-whatsapp-templates-header>
-            <flux:breadcrumbs class="mb-5 text-white/70">
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" class="!text-white/70 hover:!text-white" wire:navigate />
-                <flux:breadcrumbs.item class="!text-white">{{ __('WhatsApp Templates') }}</flux:breadcrumbs.item>
-            </flux:breadcrumbs>
-            <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                    <flux:heading size="xl" class="!text-white">{{ __('WhatsApp Templates') }}</flux:heading>
-                    <p class="mt-1 text-sm text-white/70">{{ __('Create drafts, submit them to Twilio and track WhatsApp approval.') }}</p>
-                </div>
+        <x-studio.workspace-header :title="__('WhatsApp Templates')" :subtitle="__('Create drafts, submit them to Twilio and track WhatsApp approval.')" data-whatsapp-templates-header>
+            <x-slot:meta>
+                @if (\App\Support\BranchContext::hasBranch())
+                    <x-administration.branch-scope />
+                @endif
+            </x-slot:meta>
+
+            <x-slot:actions>
                 @can('sms-templates.update')
                     <div class="flex flex-wrap gap-2">
-                        <flux:button variant="outline" icon="arrow-path" wire:click="sync" wire:loading.attr="disabled" class="!border-white/25 !bg-white/10 !text-white hover:!bg-white/20">{{ __('Refresh Approvals') }}</flux:button>
+                        <flux:button variant="outline" class="studio-hero-secondary" icon="arrow-path" wire:click="sync" wire:loading.attr="disabled">{{ __('Refresh Approvals') }}</flux:button>
                         <flux:button variant="primary" icon="plus" :href="route('whatsapp-templates.create')" wire:navigate>{{ __('New Template') }}</flux:button>
                     </div>
                 @endcan
-            </div>
-        </section>
+            </x-slot:actions>
+        </x-studio.workspace-header>
 
         @if(session('success'))<flux:callout variant="success">{{ session('success') }}</flux:callout>@endif
         @if(session('error'))<flux:callout variant="danger">{{ session('error') }}</flux:callout>@endif

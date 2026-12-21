@@ -1,0 +1,39 @@
+# FP-03 — Family profile integration into order management
+
+**TailorManagement · 17 December 2026 · Product owner review**
+
+## Review in the order workspace
+
+1. Select the billing customer and add a garment. An ordinary order uses that customer’s personal profile automatically.
+2. For a spouse, child or other wearer, choose **Wearer for new garments** after selecting the billing customer. **Add Wearer** creates a name-only profile, with an optional relationship, and selects it for subsequent garments. The existing lines and draft totals stay in place.
+3. Use the **Wearer** field on each garment to build a mixed order. The measurement editor identifies the wearer and offers their current and previous saved revisions. Staff can enter values manually and adjust the copied values for that garment.
+4. If a garment already has measurements, changing its wearer asks staff to confirm before clearing the draft values. On an existing order the previous saved snapshot appears under **Measurements before wearer changes** after saving.
+5. At save, staff with reusable measurement permissions can review proposed values by wearer. They can deselect an individual, resolve field conflicts for a selected individual, or choose **Save Order Only**. The order always retains the measurements entered for each garment.
+
+The Order Board identifies wearers on family orders. Order detail identifies each wearer at the garment and measurement level. **Measurements & Profiles** shows the selected wearer’s garment history, including previous wearer assignments that have retained measurements. The repository has no separate production worksheet surface. Invoices, payment receipts and outbound order messages continue to use the billing customer. [Order form](../resources/views/livewire/orders/form.blade.php) · [Order detail](../resources/views/livewire/orders/partials/display-line.blade.php) · [Customer profile](../resources/views/livewire/customers/show.blade.php)
+
+## Engineering and data decisions
+
+- Garment lines reuse the FP-02 `customer_wearers` identity and store the display name recorded at assignment. A new measurement snapshot carries that same identity and name. A confirmed reassignment retires the prior active snapshot with its original values and provenance. The retirement marker prevents later edits from restoring that snapshot into the active fitting.
+- Order save validates the wearer against the selected customer and branch at review and again under transaction locks. An archived wearer can remain on a historical line with its saved measurements. A new line or reassignment needs an active wearer. Saved source revision ownership is checked per garment. Save-back uses per-wearer field groups and rechecks the reviewed revision before writing.
+- Package reconfiguration keeps the wearer and measurement state of retained component units. New component units use the current default. A duplicate direct garment keeps its wearer and fitting values when the wearer is still active. A bulk line represents one wearer for its full quantity. Use separate direct lines or individual package components for different people.
+- Changing an unsaved draft’s billing customer clears the former customer’s wearer assignments and the affected draft measurements. An existing unpaid order with an unsent invoice can still change billing customer when it has no family wearer history or attributed measurements to protect. Previously recorded or voided payments, a sent invoice, or saved wearer history block a customer change. Unassigned legacy snapshots remain available under their original garment line.
+- The customer directory now renders the creation modal only with customer creation permission. The existing update path retains its independent permission. [Order wearer validation](../app/Services/Orders/OrderWearerAssignments.php) · [Measurement service](../app/Services/Orders/OrderMeasurementService.php) · [Save-back grouping](../app/Services/Orders/OrderMeasurementSavebackService.php) · [Directory modal](../resources/views/livewire/customers/index.blade.php#L151)
+
+## Local migration and preservation
+
+The migration ran by explicit path in the existing `tailor2` MySQL 8.4.7 database. It added nullable wearer references and labels to garment lines and snapshots, plus a snapshot retirement timestamp. There was no identity backfill. Before migration, all 43 existing order lines and 18 measurement snapshots lacked wearer attribution. The 18 snapshots also lacked a source revision or lineage. FP-03 leaves those identities unassigned. [Migration](../database/migrations/2026_12_17_000002_add_order_garment_wearers.php)
+
+All original-column fingerprints matched across the 17 tables checked for FP-03. That includes 23 customers, 23 wearer profiles, two reusable revisions, 15 measurement values, 16 orders, 43 lines, 18 measurement snapshots, three package instances, 30 stock rows, 16 invoices, 43 invoice lines, 13 payments, one correction and 26 SMS logs. It also includes the empty inventory transaction, WhatsApp message and booking tables.
+
+The first local order save exposed a pending prerequisite migration. The existing order model already writes `checkout_phone_country_code` and `checkout_phone_national_number`, but those columns were missing locally. I applied the committed phone country-code migration by path after confirming that it adds and backfills derived columns only. A second comparison extended the audit to all tables touched by that prerequisite. All 24 original-column fingerprints matched. Original phone numbers and existing billing and communication records were preserved. [Phone schema prerequisite](../database/migrations/2026_10_03_000002_add_phone_country_codes.php)
+
+## Verification and remaining limitations
+
+- The focused regressions passed 69 tests across family orders (7 tests and 100 assertions), measurement compatibility (20), customer permissions and order setup (24), and package and inventory behavior (18). The family suite includes a spouse’s prior revision, inline child creation, selective save-back, stale review rejection, duplication, archive history, historical customer reassignment and cross-account/branch rejection. It also checks the invoice, deposit, subsequent payment, balance, and SMS and WhatsApp recipient identity using faked transports. [FP-03 suite](../tests/Feature/Orders/FamilyOrderWearersTest.php)
+- A rollback transaction in the normal local MySQL database saved a three-wearer order, a deposit, a subsequent payment, three reusable revisions, and one invoice. The normal HTTP routes rendered the different wearers on order detail and kept their names off the printable invoice. Delivery was disabled for that transaction. The Vite asset build passed, and the preservation comparison matched again after rollback.
+- Interactive Chrome attachment is blocked by the desktop browser policy. Browser acceptance of the dropdowns, confirmation and display remains for owner review.
+- A legacy garment can be assigned explicitly after staff verify the wearer. Changing the wearer of a measured garment is a replacement workflow. It clears the values in the current fitting and retains any saved previous fitting for reference. Per-wearer billing, pickup milestones and recipient overrides require separate product decisions.
+- Two broader tests remain outside the family-order results. The compact-payment UI test expects an obsolete class string on the unchanged payment button. The inbound WhatsApp test creates a customer using a deliberately invalid primary phone, which the existing model validation rejects before the webhook path. The mixed-order test verifies outbound SMS and WhatsApp recipients. [Payment style assertion](../tests/Feature/Orders/OrderFlowTest.php#L176) · [Inbound WhatsApp fixture](../tests/Feature/WhatsApp/MetaWhatsAppProductionDeliveryTest.php#L179)
+
+FP-03 stops at product owner acceptance.

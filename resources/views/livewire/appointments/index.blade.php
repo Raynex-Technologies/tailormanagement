@@ -1,40 +1,39 @@
-<flux:main class="space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" icon="home" wire:navigate />
-        <flux:breadcrumbs.item>{{ __('Appointments') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<flux:main class="studio-workspace space-y-4">
+    <x-studio.workspace-header :title="__('Appointments')" :subtitle="__('Review fitting schedules and appointment statuses.')">
+        <x-slot:status>
+            <flux:badge>{{ number_format($appointments->total()) }} {{ __('appointments') }}</flux:badge>
+        </x-slot:status>
+
+        <x-slot:meta>
+            {{ __('Time zone') }} &middot; {{ $timezone }}
+        </x-slot:meta>
+    </x-studio.workspace-header>
 
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle">{{ session('success') }}</flux:callout>
     @endif
 
-    <flux:card>
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('Appointments') }}</flux:heading>
-                <flux:text class="text-zinc-500">{{ __('Approve, decline, reschedule, and complete appointment requests.') }}</flux:text>
-            </div>
-            <flux:badge color="lime">{{ number_format($appointments->total()) }} {{ __('appointments') }}</flux:badge>
-        </div>
-    </flux:card>
+    @if ($returnUrl)
+        <a href="{{ $returnUrl }}" class="studio-link text-sm font-medium" wire:navigate>{{ $returnLabel }}</a>
+    @endif
 
     <flux:card>
         <div class="grid gap-4 md:grid-cols-6">
-            <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass" placeholder="{{ __('Search reference, name, phone') }}" class="md:col-span-2" />
-            <flux:input type="date" wire:model.live="date" />
-            <flux:select wire:model.live="status">
+            <flux:input wire:model.live.debounce.300ms="search" label="{{ __('Search') }}" icon="magnifying-glass" placeholder="{{ __('Search reference, name, phone') }}" class="md:col-span-2" />
+            <flux:input type="date" wire:model.live="date" label="{{ __('Date') }}" />
+            <flux:select wire:model.live="status" label="{{ __('Appointment status') }}">
                 <flux:select.option value="">{{ __('All statuses') }}</flux:select.option>
                 @foreach ($statuses as $option)
                     <flux:select.option value="{{ $option }}">{{ str($option)->headline() }}</flux:select.option>
                 @endforeach
             </flux:select>
-            <flux:select wire:model.live="appointmentTypeId">
+            <flux:select wire:model.live="appointmentTypeId" label="{{ __('Appointment type') }}">
                 <flux:select.option value="">{{ __('All types') }}</flux:select.option>
                 @foreach ($types as $type)
                     <flux:select.option value="{{ $type->id }}">{{ $type->name }}</flux:select.option>
                 @endforeach
             </flux:select>
-            <flux:select wire:model.live="branchId">
+            <flux:select wire:model.live="branchId" label="{{ __('Branch') }}">
                 <flux:select.option value="">{{ __('All branches') }}</flux:select.option>
                 @foreach ($branches as $branch)
                     <flux:select.option value="{{ $branch->id }}">{{ $branch->name }}</flux:select.option>
@@ -44,7 +43,7 @@
     </flux:card>
 
     <flux:card>
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto" tabindex="0" role="region" aria-label="{{ __('Appointment schedule') }}">
             <table class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-700">
                 <thead>
                     <tr class="text-left text-xs font-semibold uppercase tracking-wider text-zinc-500">
@@ -66,7 +65,7 @@
                             </td>
                             <td class="px-4 py-3">{{ $appointment->type?->name }}</td>
                             <td class="px-4 py-3">{{ $appointment->scheduled_start_at->format('M j, H:i') }}</td>
-                            <td class="px-4 py-3"><flux:badge size="sm" color="{{ $appointment->status === 'confirmed' ? 'green' : ($appointment->status === 'declined' || $appointment->status === 'cancelled' ? 'red' : 'amber') }}">{{ str($appointment->status)->headline() }}</flux:badge></td>
+                            <td class="px-4 py-3"><x-studio.status :tone="$appointment->status_tone">{{ __(str($appointment->status)->headline()->toString()) }}</x-studio.status></td>
                             <td class="px-4 py-3 text-right"><flux:button size="xs" variant="ghost" wire:click="selectAppointment({{ $appointment->id }})">{{ __('Manage') }}</flux:button></td>
                         </tr>
                     @empty
@@ -80,15 +79,15 @@
         @endif
     </flux:card>
 
-    <flux:modal wire:model="selectedAppointmentId" class="max-w-4xl">
+    <flux:modal wire:model="showDetails" class="max-w-4xl">
         @if ($selectedAppointment)
             <div class="space-y-5">
-                <div class="flex items-start justify-between gap-4">
+                <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>
                         <flux:heading size="lg">{{ $selectedAppointment->appointment_number }}</flux:heading>
                         <flux:text>{{ $selectedAppointment->type?->name }} · {{ $selectedAppointment->scheduled_start_at->format('M j, Y H:i') }}</flux:text>
                     </div>
-                    <flux:badge color="{{ $selectedAppointment->status === 'confirmed' ? 'green' : ($selectedAppointment->status === 'declined' || $selectedAppointment->status === 'cancelled' ? 'red' : 'amber') }}">{{ str($selectedAppointment->status)->headline() }}</flux:badge>
+                    <x-studio.status :tone="$selectedAppointment->status_tone">{{ __(str($selectedAppointment->status)->headline()->toString()) }}</x-studio.status>
                 </div>
 
                 <div class="grid gap-4 md:grid-cols-3">
@@ -98,7 +97,7 @@
                     </div>
                     <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
                         <div class="font-semibold">{{ __('Schedule') }}</div>
-                        <div class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">{{ $selectedAppointment->scheduled_start_at->format('M j, Y H:i') }}<br>{{ $selectedAppointment->scheduled_end_at->format('H:i') }}<br>{{ $selectedAppointment->branch?->name ?? __('Global') }}</div>
+                        <div class="mt-2 text-sm text-zinc-600 dark:text-zinc-300">{{ $selectedAppointment->scheduled_start_at->format('M j, Y H:i') }}<br>{{ $selectedAppointment->scheduled_end_at->format('H:i') }}<br>{{ $selectedAppointment->branch?->name ?? __('Global') }}<br>{{ $timezone }}</div>
                     </div>
                     <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
                         <div class="font-semibold">{{ __('Booking') }}</div>
@@ -106,29 +105,55 @@
                     </div>
                 </div>
 
-                <flux:textarea wire:model="actionNote" rows="2" placeholder="{{ __('Reason or internal note') }}" />
+                @if ($errors->any())
+                    <flux:callout variant="danger" icon="exclamation-circle" role="alert">{{ $errors->first() }}</flux:callout>
+                @endif
+
+                <flux:textarea label="{{ __('Reason or internal note') }}" wire:model="actionNote" rows="2" placeholder="{{ __('Reason or internal note') }}" />
+
+                @if ($fittingConfirmed)
+                    <flux:callout variant="success">{{ __('Customer confirmed this fitting time.') }}</flux:callout>
+                @endif
+                @foreach ($customerReschedules as $change)
+                    <div class="flex flex-wrap items-center gap-2" wire:key="customer-reschedule-{{ $change->id }}">
+                        <flux:text>{{ __('Customer requested :date', ['date' => $change->requested_start_at->format('d M Y, H:i')]) }}</flux:text>
+                        @can('appointments.reschedule')
+                            <flux:button size="sm" wire:click="reviewCustomerReschedule({{ $change->id }}, true)">{{ __('Approve time') }}</flux:button>
+                            <flux:button size="sm" wire:click="reviewCustomerReschedule({{ $change->id }}, false)">{{ __('Decline request') }}</flux:button>
+                        @endcan
+                    </div>
+                @endforeach
 
                 <div class="flex flex-wrap gap-2">
+                    @if (in_array($selectedAppointment->status, \App\Models\Appointment::REVIEW_STATUSES, true))
                     @can('appointments.approve')
-                        <flux:button wire:click="approve" variant="primary">{{ __('Approve') }}</flux:button>
+                        <flux:button wire:click="approve" wire:loading.attr="disabled" wire:target="approve" variant="primary">{{ __('Approve') }}</flux:button>
                     @endcan
+                    @endif
+                    @if (in_array($selectedAppointment->status, \App\Models\Appointment::REVIEW_STATUSES, true))
                     @can('appointments.decline')
-                        <flux:button wire:click="decline" variant="danger">{{ __('Decline') }}</flux:button>
+                        <flux:button wire:click="decline" wire:loading.attr="disabled" wire:target="decline" variant="danger">{{ __('Decline') }}</flux:button>
                     @endcan
+                    @endif
+                    @if (in_array($selectedAppointment->status, \App\Models\Appointment::BLOCKING_STATUSES, true))
                     @can('appointments.cancel')
-                        <flux:button wire:click="cancel" variant="ghost" wire:confirm="{{ __('Cancel this appointment?') }}">{{ __('Cancel') }}</flux:button>
+                        <flux:button wire:click="cancel" wire:loading.attr="disabled" wire:target="cancel" variant="ghost" wire:confirm="{{ __('Cancel this appointment?') }}">{{ __('Cancel') }}</flux:button>
                     @endcan
+                    @endif
+                    @if (in_array($selectedAppointment->status, \App\Models\Appointment::SCHEDULED_STATUSES, true))
                     @can('appointments.complete')
-                        <flux:button wire:click="complete" variant="ghost">{{ __('Mark Completed') }}</flux:button>
+                        <flux:button wire:click="complete" wire:loading.attr="disabled" wire:target="complete" variant="ghost">{{ __('Mark Completed') }}</flux:button>
                     @endcan
+                    @endif
                 </div>
 
-                @can('appointments.reschedule')
+                @if (in_array($selectedAppointment->status, \App\Models\Appointment::BLOCKING_STATUSES, true))
+                    @can('appointments.reschedule')
                     <div class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
                         <div class="mb-3 font-semibold">{{ __('Reschedule') }}</div>
                         <div class="grid gap-4 md:grid-cols-3">
-                            <flux:input type="date" wire:model.live="rescheduleDate" />
-                            <flux:select wire:model="selectedSlot" class="md:col-span-2">
+                            <flux:input type="date" wire:model.live="rescheduleDate" label="{{ __('New date') }}" />
+                            <flux:select wire:model="selectedSlot" label="{{ __('New time') }}" class="md:col-span-2">
                                 <flux:select.option value="">{{ __('Choose available slot') }}</flux:select.option>
                                 @foreach ($availableSlots as $slot)
                                     <flux:select.option value="{{ $slot['start_at'] }}">{{ $slot['label'] }}</flux:select.option>
@@ -139,10 +164,11 @@
                             <flux:text class="mt-2 text-sm text-amber-600">{{ __('No slots are available for this date. Choose another date.') }}</flux:text>
                         @endif
                         <div class="mt-4 flex justify-end">
-                            <flux:button wire:click="reschedule" variant="primary">{{ __('Reschedule') }}</flux:button>
+                            <flux:button wire:click="reschedule" wire:loading.attr="disabled" wire:target="reschedule" variant="primary">{{ __('Reschedule') }}</flux:button>
                         </div>
                     </div>
                 @endcan
+                    @endif
 
                 <div class="flex justify-end">
                     <flux:button type="button" variant="ghost" wire:click="closeDetails">{{ __('Close') }}</flux:button>

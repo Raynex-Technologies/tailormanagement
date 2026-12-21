@@ -1,37 +1,18 @@
-<flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" wire:navigate icon="home" />
-        <flux:breadcrumbs.item href="{{ route('reports.index') }}" wire:navigate>{{ __('Reports') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Expenses Report') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
-
-    {{-- Header --}}
-    <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-6 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div class="flex items-start gap-4">
-                <div class="flex items-center justify-center size-12 rounded-xl bg-red-100 dark:bg-red-900/30">
-                    <i class="fa-duotone fa-receipt size-6 text-red-600 dark:text-red-400"></i>
-                </div>
-                <div>
-                    <h1 class="text-xl font-bold text-zinc-900 dark:text-white">{{ __('Expenses Report') }}</h1>
-                    <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Expense tracking by category, order expenses, and capital allocation.') }}</p>
-                </div>
-            </div>
-            @can('reports.export')
-                <flux:button wire:click="export" variant="primary" size="sm">
-                    <i class="fa-duotone fa-download mr-1.5 size-4"></i>
-                    {{ __('Export CSV') }}
-                </flux:button>
-            @endcan
-        </div>
-    </div>
+<flux:main class="studio-workspace min-w-0 space-y-4">
+    <x-reports.workspace-header :title="__('Expenses Report')" :subtitle="__('Review spending from recorded expenses and capital transactions.')">
+    @can('reports.export')
+        <flux:button wire:click="export" variant="primary" size="sm">
+            <i class="fa-duotone fa-download mr-1.5 size-4"></i>
+            {{ __('Export CSV') }}
+        </flux:button>
+    @endcan
+    </x-reports.workspace-header>
 
     {{-- Filters --}}
     <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-        <div class="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-7">
-            <flux:input wire:model.live="dateFrom" type="date" label="{{ __('From Date') }}" />
-            <flux:input wire:model.live="dateTo" type="date" label="{{ __('To Date') }}" />
+        <div class="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-report-filters>
+            <flux:input wire:model.live="dateFrom" type="date" class="min-w-0 w-full" label="{{ __('From Date') }}" />
+            <flux:input wire:model.live="dateTo" type="date" class="min-w-0 w-full" label="{{ __('To Date') }}" />
             <flux:select wire:model.live="categoryId" label="{{ __('Category') }}">
                 <option value="">{{ __('All Categories') }}</option>
                 @foreach($this->categories as $cat)
@@ -51,9 +32,9 @@
             </flux:select>
             <flux:input wire:model.live.debounce.300ms="search" placeholder="{{ __('Search vendor, reference, or notes...') }}" label="{{ __('Search') }}" icon="magnifying-glass" />
             <div class="flex items-end">
-                <flux:button wire:click="resetFilters" variant="ghost" size="sm">
+                <flux:button wire:click="resetFilters" variant="outline" size="sm" class="w-full sm:w-auto">
                     <i class="fa-duotone fa-xmark mr-1 size-4"></i>
-                    {{ __('Clear') }}
+                    {{ __('Reset filters') }}
                 </flux:button>
             </div>
         </div>
@@ -142,7 +123,7 @@
             </div>
         </div>
 
-        <div class="overflow-x-auto custom-scrollbar-light">
+        <div class="overflow-x-auto custom-scrollbar-light" role="region" tabindex="0" aria-label="{{ __('Expense report results') }}">
             <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                 <thead>
                     <tr class="text-left text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -173,16 +154,24 @@
                                 {{ money_tzs($row->amount) }}
                             </td>
                             <td class="px-4 py-3">
-                                @if($row->allocation_no)
-                                    <a href="{{ route('capital.show', $row->capital_allocation_id) }}" wire:navigate class="text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300">
+                                @if ($row->allocation_no && auth()->user()->can('capital.view'))
+                                    <a href="{{ route('capital.show', $row->capital_allocation_id) }}" wire:navigate class="studio-link">
                                         {{ $row->allocation_no }}
                                     </a>
                                 @else
-                                    <span class="text-zinc-400">-</span>
+                                    <span>{{ $row->allocation_no ?? '–' }}</span>
                                 @endif
                             </td>
                             <td class="px-4 py-3">{{ $row->created_by_name ?? '-' }}</td>
-                            <td class="px-4 py-3 text-zinc-500">{{ $row->reference ?? '-' }}</td>
+                            <td class="px-4 py-3 text-zinc-500">
+                                @if ($row->order_id && auth()->user()->can('orders.view'))
+                                    <a href="{{ route('orders.show', $row->order_id) }}" wire:navigate class="studio-link">{{ $row->reference }}</a>
+                                @elseif ($row->source_type === 'expense' && auth()->user()->can('expenses.view'))
+                                    <a href="{{ route('expenses.show', $row->source_id) }}" wire:navigate class="studio-link">{{ $row->reference ?: __('View expense') }}</a>
+                                @else
+                                    {{ $row->reference ?? '–' }}
+                                @endif
+                            </td>
                         </tr>
                     @empty
                         <tr>

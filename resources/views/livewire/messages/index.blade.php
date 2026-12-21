@@ -1,13 +1,26 @@
 <flux:main class="p-0">
-    {{-- Breadcrumbs --}}
-    <div class="mb-6">
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item href="{{ route('dashboard') }}" wire:navigate icon="home" />
-            <flux:breadcrumbs.item>Messages</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
-    </div>
+    <x-studio.workspace-header :title="__('Messages')" :subtitle="__('Find staff conversations and start direct or group messages.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item href="{{ route('dashboard') }}" wire:navigate icon="home" :aria-label="__('Dashboard')" />
+                <flux:breadcrumbs.item>Messages</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    {{-- Flash Messages --}}
+        <x-slot:meta>
+            <x-administration.branch-scope />
+        </x-slot:meta>
+
+        <x-slot:actions>
+            @can('createGroup', App\Models\Conversation::class)
+                <flux:button wire:click="openNewGroupModal" variant="primary" size="sm">
+                    <x-icon name="group" class="mr-1 size-4" />
+                    New Group
+                </flux:button>
+            @endcan
+        </x-slot:actions>
+    </x-studio.workspace-header>
+
     @if (session('success'))
         <flux:callout variant="success" icon="check-circle" class="mb-6">
             {{ session('success') }}
@@ -21,25 +34,12 @@
     @endif
 
     <flux:card>
-        {{-- Header --}}
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
-            <flux:heading size="lg">Messages</flux:heading>
-
-            <div class="flex items-center gap-2">
-                @can('createGroup', App\Models\Conversation::class)
-                    <flux:button wire:click="openNewGroupModal" variant="primary" size="sm">
-                        <x-icon name="group" class="mr-1 size-4" />
-                        New Group
-                    </flux:button>
-                @endcan
-            </div>
-        </div>
-
         {{-- Search Users to Start Chat --}}
         <div class="mb-6 relative">
             <flux:input
-                wire:model.blur="userSearch"
-                placeholder="Search users to start a conversation..."
+                wire:model.live.debounce.300ms="userSearch"
+                label="{{ __('Find a staff member') }}"
+                placeholder="{{ __('Search by name or email') }}"
                 icon="magnifying-glass"
             />
 

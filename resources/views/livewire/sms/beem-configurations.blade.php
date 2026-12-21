@@ -1,11 +1,14 @@
 <div>
     <flux:main class="p-0">
-        {{-- Breadcrumbs --}}
-        <flux:breadcrumbs>
-            <flux:breadcrumbs.item href="{{ route('dashboard') }}" wire:navigate>{{ __('Dashboard') }}</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>{{ __('Administration') }}</flux:breadcrumbs.item>
-            <flux:breadcrumbs.item>{{ __('SMS Settings') }}</flux:breadcrumbs.item>
-        </flux:breadcrumbs>
+        <x-studio.workspace-header :title="__('SMS Settings')" :subtitle="__('Beem credentials, notification settings and templates apply across branches.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item href="{{ route('dashboard') }}" wire:navigate>{{ __('Dashboard') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ __('Administration') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ __('SMS Settings') }}</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
+        </x-studio.workspace-header>
 
         @if (session('success'))
             <flux:callout variant="success" icon="check-circle">
@@ -18,10 +21,6 @@
                 {{ session('error') }}
             </flux:callout>
         @endif
-
-        {{-- Page title --}}
-        <flux:heading size="xl" class="mt-2">{{ __('SMS Settings') }}</flux:heading>
-        <flux:text class="mt-1 text-zinc-500 dark:text-zinc-400">{{ __('Configure Beem credentials, control SMS notification sending, build templates, and prepare marketing messages.') }}</flux:text>
 
         {{-- Tab navigation (sidenav-style) --}}
         <div class="mt-6 flex flex-wrap gap-2 border-b border-zinc-200 dark:border-zinc-700">
@@ -315,24 +314,23 @@
         {{-- Tab: Marketing --}}
         @if ($tab === 'marketing')
             <flux:card class="mt-6">
-                <flux:heading size="lg" class="mb-4">{{ __('Marketing') }}</flux:heading>
-                <flux:text class="mb-6 block text-sm text-zinc-500 dark:text-zinc-400">
-                    {{ __('Select customers to send a custom SMS. Use {customer_name} in the message. Contacts / broadcast will be available when the contact module is integrated.') }}
-                </flux:text>
+                <flux:heading level="2" size="lg">{{ __('Marketing SMS draft') }}</flux:heading>
+                <x-administration.branch-scope class="mt-2 text-zinc-600 dark:text-zinc-300" />
+                <flux:text class="mt-1 mb-6 block">{{ __('Review the recipients and message. Marketing SMS delivery is unavailable.') }}</flux:text>
 
-                <form wire:submit="sendMarketing" class="space-y-6">
+                <form wire:submit="reviewMarketingDraft" class="space-y-6">
                     <div>
                         <flux:label class="mb-2">{{ __('Select customers') }}</flux:label>
                         <div class="max-h-64 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-2 dark:border-zinc-700 dark:bg-zinc-800">
                             @forelse ($this->customers as $customer)
-                                <label class="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-700/50">
+                                <label class="flex cursor-pointer flex-wrap items-center gap-3 rounded-lg px-3 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-700/50">
                                     <input
                                         type="checkbox"
                                         wire:model.blur="selectedCustomerIds"
                                         value="{{ $customer->id }}"
                                         class="rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500"
                                     />
-                                    <span class="font-medium text-zinc-900 dark:text-white">{{ $customer->name }}</span>
+                                    <span class="font-medium wrap-anywhere text-zinc-900 dark:text-white">{{ $customer->name }}</span>
                                     <span class="text-sm text-zinc-500">{{ $customer->phone }}</span>
                                 </label>
                             @empty
@@ -345,7 +343,6 @@
                     </div>
 
                     <div>
-                        <flux:label class="mb-2">{{ __('Message') }}</flux:label>
                         <div
                             x-data="{
                                 body: @entangle('marketingMessage'),
@@ -386,6 +383,7 @@
                             <flux:textarea
                                 x-ref="editor"
                                 x-model="body"
+                                :label="__('Message')"
                                 rows="4"
                                 placeholder="Hello {customer_name}, ..."
                                 class="w-full"
@@ -397,10 +395,12 @@
                         @enderror
                     </div>
 
-                    <flux:button type="submit" variant="primary" wire:loading.attr="disabled">
-                        <x-icon name="send" class="mr-1 size-4" />
-                        {{ __('Send to selected customers') }}
-                    </flux:button>
+                    @can('sms.send')
+                        <flux:button type="submit" variant="primary" wire:loading.attr="disabled">{{ __('Review SMS draft') }}</flux:button>
+                    @endcan
+                    @if (session('marketingDraft'))
+                        <p role="status" class="text-sm text-zinc-700 dark:text-zinc-200">{{ session('marketingDraft') }}</p>
+                    @endif
                 </form>
             </flux:card>
         @endif

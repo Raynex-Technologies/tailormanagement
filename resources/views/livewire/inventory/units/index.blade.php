@@ -1,27 +1,22 @@
-<div>
+<div class="studio-workspace">
     <flux:main class="p-0">
-        <div class="mb-6">
-            <flux:breadcrumbs>
-                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-                <flux:breadcrumbs.item :href="route('inventory.stock')" wire:navigate>{{ __('Inventory') }}</flux:breadcrumbs.item>
-                <flux:breadcrumbs.item>{{ __('Units') }}</flux:breadcrumbs.item>
-            </flux:breadcrumbs>
-        </div>
+        <x-studio.workspace-header :title="__('Inventory Units')" :subtitle="__('Manage the units used to count and measure inventory.')">
+            <x-slot:breadcrumbs>
+                <flux:breadcrumbs>
+                    <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                    <flux:breadcrumbs.item :href="route('inventory.stock')" wire:navigate>{{ __('Inventory') }}</flux:breadcrumbs.item>
+                    <flux:breadcrumbs.item>{{ __('Units') }}</flux:breadcrumbs.item>
+                </flux:breadcrumbs>
+            </x-slot:breadcrumbs>
 
-        <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <flux:heading size="xl">{{ __('Inventory Units') }}</flux:heading>
-                <flux:text class="mt-1 text-zinc-600 dark:text-zinc-400">
-                    {{ __('Manage unit options used when creating inventory items.') }}
-                </flux:text>
-            </div>
-
-            @can('inventory.items.manage')
-                <flux:button variant="primary" icon="plus" wire:click="openCreateModal">
-                    {{ __('New Unit') }}
-                </flux:button>
-            @endcan
-        </div>
+            <x-slot:actions>
+                @can('inventory.items.manage')
+                    <flux:button variant="primary" icon="plus" wire:click="openCreateModal">
+                        {{ __('New Unit') }}
+                    </flux:button>
+                @endcan
+            </x-slot:actions>
+        </x-studio.workspace-header>
 
         @if (session('success'))
             <div class="mb-4 rounded-xl border border-green-200 bg-green-50 p-4 text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400">
@@ -36,16 +31,16 @@
         @endif
 
         <flux:card class="mb-6">
-            <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
-                <div class="flex-1">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-end">
+                <div class="min-w-0 flex-1">
                     <flux:input
-                        wire:model.blur="search"
-                        placeholder="Search units..."
+                        wire:model.live.debounce.300ms="search"
+                        label="{{ __('Search') }}" placeholder="Search units..."
                         icon="magnifying-glass"
                     />
                 </div>
 
-                <flux:select wire:model.blur="perPage" class="w-32">
+                <flux:select wire:model.live="perPage" label="{{ __('Rows') }}" class="w-32">
                     <flux:select.option value="15">15 per page</flux:select.option>
                     <flux:select.option value="25">25 per page</flux:select.option>
                     <flux:select.option value="50">50 per page</flux:select.option>
@@ -54,7 +49,7 @@
         </flux:card>
 
         <flux:card>
-            <div class="overflow-x-auto">
+            <div class="overflow-x-auto" role="region" tabindex="0" aria-label="{{ __('Inventory units') }}">
                 <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                     <thead>
                         <tr class="text-left text-sm font-semibold text-zinc-900 dark:text-white">

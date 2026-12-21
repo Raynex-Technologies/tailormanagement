@@ -1,29 +1,28 @@
-<flux:main class="space-y-6">
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item :href="route('dashboard')" icon="home" wire:navigate />
-        <flux:breadcrumbs.item :href="route('inventory.sales.index')" wire:navigate>{{ __('Sales') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ $sale->sale_number }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
+<flux:main class="studio-workspace space-y-5">
+    <x-studio.workspace-header :title="$sale->sale_number" :subtitle="__('Review the items sold, payment details, and receipt.')">
+        <x-slot:breadcrumbs>
+            <flux:breadcrumbs>
+                <flux:breadcrumbs.item :href="route('dashboard')" icon="home" :aria-label="__('Dashboard')" wire:navigate />
+                <flux:breadcrumbs.item :href="route('inventory.sales.index')" wire:navigate>{{ __('Sales') }}</flux:breadcrumbs.item>
+                <flux:breadcrumbs.item>{{ $sale->sale_number }}</flux:breadcrumbs.item>
+            </flux:breadcrumbs>
+        </x-slot:breadcrumbs>
 
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-            <flux:heading size="xl">{{ $sale->sale_number }}</flux:heading>
-            <flux:text class="mt-1 text-zinc-600 dark:text-zinc-400">
-                {{ __('Sold at') }} {{ $sale->sold_at?->format('M d, Y H:i') ?? '-' }}
-            </flux:text>
-        </div>
+        <x-slot:meta>
+            {{ __('Sold at').' '.($sale->sold_at?->format('M d, Y H:i') ?? '-') }}
+        </x-slot:meta>
 
-        <div class="flex flex-wrap gap-2">
+        <x-slot:actions>
             @can('pos.view')
-                <flux:button variant="outline" :href="route('pos.sales.show', $sale)" target="_blank">
+                <flux:button variant="outline" class="studio-hero-secondary" :href="route('pos.sales.show', $sale)" target="_blank">
                     {{ __('Receipt') }}
                 </flux:button>
             @endcan
-            <flux:button variant="ghost" :href="route('inventory.sales.index')" wire:navigate>
+            <flux:button variant="outline" class="studio-hero-secondary" :href="route('inventory.sales.index')" wire:navigate>
                 {{ __('Back') }}
             </flux:button>
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-studio.workspace-header>
 
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <flux:card>
@@ -52,14 +51,14 @@
                     <flux:badge>{{ $sale->items->count() }} {{ __('item(s)') }}</flux:badge>
                 </div>
 
-                <div class="overflow-x-auto">
+                <div class="overflow-x-auto" tabindex="0" role="region" aria-label="{{ __('Sold items') }}">
                     <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                         <thead>
                             <tr class="text-left text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
                                 <th class="px-4 py-3">{{ __('Item') }}</th>
                                 <th class="px-4 py-3">{{ __('SKU') }}</th>
                                 <th class="px-4 py-3 text-right">{{ __('Qty') }}</th>
-                                <th class="px-4 py-3 text-right">{{ __('Unit') }}</th>
+                                <th class="px-4 py-3 text-right">{{ __('Unit price') }}</th>
                                 <th class="px-4 py-3 text-right">{{ __('Discount') }}</th>
                                 <th class="px-4 py-3 text-right">{{ __('Line Total') }}</th>
                             </tr>
@@ -67,9 +66,9 @@
                         <tbody class="divide-y divide-zinc-200 dark:divide-zinc-700">
                             @foreach ($sale->items as $item)
                                 <tr class="text-sm text-zinc-700 dark:text-zinc-300">
-                                    <td class="px-4 py-3 font-medium">{{ $item->item_name }}</td>
+                                    <td class="px-4 py-3 font-medium"><x-inventory.item-identity :name="$item->item_name" :variation="$item->variation_description" /></td>
                                     <td class="px-4 py-3 text-zinc-500">{{ $item->sku ?? '-' }}</td>
-                                    <td class="px-4 py-3 text-right">{{ number_format((float) $item->quantity, 2) }}</td>
+                                    <td class="px-4 py-3 text-right"><x-inventory.quantity :value="$item->quantity" :unit="$item->inventoryItem?->unit" /></td>
                                     <td class="px-4 py-3 text-right">{{ money_tzs($item->unit_price) }}</td>
                                     <td class="px-4 py-3 text-right">{{ money_tzs($item->discount_amount) }}</td>
                                     <td class="px-4 py-3 text-right font-semibold">{{ money_tzs($item->line_total) }}</td>

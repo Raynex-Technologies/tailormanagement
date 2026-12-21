@@ -82,6 +82,25 @@ class ProcurementVariantsTest extends TestCase
         }
     }
 
+    public function test_order_request_explains_when_a_second_variation_needs_its_own_request(): void
+    {
+        $order = Order::factory()->create(['branch_id' => $this->branch->id, 'status' => OrderStatus::New]);
+        $service = app(StockRequestService::class);
+
+        try {
+            $service->createRequest($order, [
+                [...$this->input(0), 'qty_requested' => '1.25'],
+                [...$this->input(1), 'qty_requested' => '0.75'],
+            ], null, auth()->user());
+
+            $this->fail('Expected a line validation error.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertStringContainsString('separate request for another variation', $exception->errors()['items.1.inventory_item_id'][0]);
+        }
+
+        $this->assertDatabaseCount('order_stock_requests', 0);
+    }
+
     public function test_exact_partial_receipts_retry_cost_and_sibling_preservation(): void
     {
         $po = $this->po([$this->input(0), $this->input(1)]);

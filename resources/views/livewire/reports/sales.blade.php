@@ -1,37 +1,18 @@
-<flux:main class="space-y-6">
-    {{-- Breadcrumbs --}}
-    <flux:breadcrumbs>
-        <flux:breadcrumbs.item href="{{ route('dashboard') }}" wire:navigate icon="home" />
-        <flux:breadcrumbs.item href="{{ route('reports.index') }}" wire:navigate>{{ __('Reports') }}</flux:breadcrumbs.item>
-        <flux:breadcrumbs.item>{{ __('Sales Report') }}</flux:breadcrumbs.item>
-    </flux:breadcrumbs>
-
-    {{-- Header --}}
-    <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-6 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div class="flex items-start gap-4">
-                <div class="flex items-center justify-center size-12 rounded-xl bg-emerald-100 dark:bg-emerald-900/30">
-                    <i class="fa-duotone fa-money-bills size-6 text-emerald-600 dark:text-emerald-400"></i>
-                </div>
-                <div>
-                    <h1 class="text-xl font-bold text-zinc-900 dark:text-white">{{ __('Sales Report') }}</h1>
-                    <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Order payments, POS sales, and revenue analysis.') }}</p>
-                </div>
-            </div>
-            @can('reports.export')
-                <flux:button wire:click="export" variant="primary" size="sm">
-                    <i class="fa-duotone fa-download mr-1.5 size-4"></i>
-                    {{ __('Export CSV') }}
-                </flux:button>
-            @endcan
-        </div>
-    </div>
+<flux:main class="studio-workspace min-w-0 space-y-4">
+    <x-reports.workspace-header :title="__('Sales Report')" :subtitle="__('Review sales, collections, and payment activity for the selected period.')">
+    @can('reports.export')
+        <flux:button wire:click="export" variant="primary" size="sm">
+            <i class="fa-duotone fa-download mr-1.5 size-4"></i>
+            {{ __('Export CSV') }}
+        </flux:button>
+    @endcan
+    </x-reports.workspace-header>
 
     {{-- Filters --}}
     <div class="rounded-2xl bg-white dark:bg-zinc-800/50 p-5 shadow-sm border border-zinc-200/50 dark:border-zinc-700/50">
-        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-            <flux:input wire:model.live="dateFrom" type="date" label="{{ __('From Date') }}" />
-            <flux:input wire:model.live="dateTo" type="date" label="{{ __('To Date') }}" />
+        <div class="grid min-w-0 items-end gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-report-filters>
+            <flux:input wire:model.live="dateFrom" type="date" class="min-w-0 w-full" label="{{ __('From Date') }}" />
+            <flux:input wire:model.live="dateTo" type="date" class="min-w-0 w-full" label="{{ __('To Date') }}" />
             <flux:select wire:model.live="method" label="{{ __('Payment Method') }}">
                 <option value="">{{ __('All Methods') }}</option>
                 @foreach($this->paymentMethods as $m)
@@ -40,7 +21,7 @@
             </flux:select>
             <flux:input wire:model.live.debounce.300ms="search" placeholder="{{ __('Search sale, order, or customer...') }}" label="{{ __('Search') }}" icon="magnifying-glass" />
             <div class="flex items-end">
-                <flux:button wire:click="resetFilters" variant="ghost" size="sm">
+                <flux:button wire:click="resetFilters" variant="outline" size="sm" class="w-full sm:w-auto">
                     <i class="fa-duotone fa-xmark mr-1 size-4"></i>
                     {{ __('Reset') }}
                 </flux:button>
@@ -97,7 +78,7 @@
             </div>
         </div>
 
-        <div class="overflow-x-auto">
+        <div class="overflow-x-auto custom-scrollbar-light" role="region" tabindex="0" aria-label="{{ __('Sales report results') }}">
             <table class="min-w-full divide-y divide-zinc-200 dark:divide-zinc-700">
                 <thead>
                     <tr class="text-left text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -122,11 +103,11 @@
                             </td>
                             <td class="px-4 py-3 whitespace-nowrap">
                                 @if ($row->source_type === 'pos_sale')
-                                    <a href="{{ route('inventory.sales.show', $row->pos_sale_id) }}" wire:navigate class="font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300">
+                                    <a href="{{ route('inventory.sales.show', $row->pos_sale_id) }}" wire:navigate class="font-medium studio-link">
                                         {{ $row->document_no }}
                                     </a>
                                 @else
-                                    <a href="{{ route('orders.show', $row->order_id) }}" wire:navigate class="font-medium text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300">
+                                    <a href="{{ route('orders.show', $row->order_id) }}" wire:navigate class="font-medium studio-link">
                                         {{ $row->document_no }}
                                     </a>
                                 @endif

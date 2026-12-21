@@ -30,17 +30,19 @@ class Show extends Component
         $this->authorize('receive', $purchaseOrder);
         $this->purchaseOrder = $purchaseOrder->load([
             'supplier',
+            'branch',
+            'purchaseRequest',
             'items.inventoryItem', 'items.stockUnit',
-            'goodsReceipts.items',
+            'goodsReceipts.items.inventoryItem', 'goodsReceipts.receiver',
         ]);
 
         $this->receiptOperationKey = (string) \Illuminate\Support\Str::uuid();
         // Initialize receiving items
         foreach ($this->purchaseOrder->items as $item) {
-            $pendingQty = $item->qty_ordered - $item->qty_received;
+            $pendingQty = $item->pending_qty;
             $this->receivingItems[$item->id] = [
                 'purchase_order_item_id' => $item->id,
-                'qty_received' => $pendingQty > 0 ? $pendingQty : 0,
+                'qty_received' => $item->selection_warning ? 0 : max(0, $pendingQty),
                 'unit_cost' => $item->unit_cost,
             ];
         }
@@ -90,15 +92,15 @@ class Show extends Component
         }
     }
 
-    public function getTotalToReceiveProperty(): float
-    {
-        return collect($this->receivingItems)->sum(fn ($item) => (float) ($item['qty_received'] ?? 0));
-    }
-
     public function render()
     {
+        $pendingLines = $this->purchaseOrder->items->filter(fn ($line) => $line->pending_qty > 0);
+        $selectedLines = $pendingLines->filter(fn ($line) => (float) ($this->receivingItems[$line->id]['qty_received'] ?? 0) > 0);
+        $partial = $pendingLines->contains(fn ($line) => (float) ($this->receivingItems[$line->id]['qty_received'] ?? 0) < $line->pending_qty);
+
         return view('livewire.procurement.receiving.show', [
-            'totalToReceive' => $this->totalToReceive,
+            'selectedLineCount' => $selectedLines->count(),
+            'partialReceipt' => $partial,
         ])->title("Receive: {$this->purchaseOrder->po_no}");
     }
 }

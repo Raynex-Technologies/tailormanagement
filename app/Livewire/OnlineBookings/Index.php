@@ -41,6 +41,9 @@ class Index extends Component
     public function mount(): void
     {
         $this->authorize('viewAny', OnlineBooking::class);
+        if ($id = request()->integer('booking')) {
+            $this->selectBooking($id);
+        }
     }
 
     public function updating($property): void
@@ -58,7 +61,7 @@ class Index extends Component
 
     public function selectBooking(int $bookingId): void
     {
-        $booking = $this->bookingQuery()->findOrFail($bookingId);
+        $booking = $this->bookingQuery(applyFilters: false)->findOrFail($bookingId);
         $this->authorize('view', $booking);
 
         $this->selectedBookingId = $booking->id;
@@ -120,12 +123,12 @@ class Index extends Component
             return null;
         }
 
-        return $this->bookingQuery()
+        return $this->bookingQuery(applyFilters: false)
             ->with(['branch', 'customer', 'items.category', 'items.selectedOptions.group', 'items.selectedOptions.option', 'images', 'appointment.type', 'appointment.statusHistories'])
             ->find($this->selectedBookingId);
     }
 
-    protected function bookingQuery()
+    protected function bookingQuery(bool $applyFilters = true)
     {
         $user = auth()->user();
 
@@ -133,14 +136,14 @@ class Index extends Component
             ->when(! $user?->isGlobalAdmin(), fn ($query) => $query->where(function ($branch) use ($user) {
                 $branch->whereNull('branch_id')->orWhere('branch_id', $user?->branch_id);
             }))
-            ->when($this->search !== '', fn ($query) => $query->where(function ($search) {
+            ->when($applyFilters && $this->search !== '', fn ($query) => $query->where(function ($search) {
                 $search->where('booking_number', 'like', "%{$this->search}%")
                     ->orWhere('customer_name', 'like', "%{$this->search}%")
                     ->orWhere('customer_phone', 'like', "%{$this->search}%");
             }))
-            ->when($this->status !== '', fn ($query) => $query->where('status', $this->status))
-            ->when($this->bookingType !== '', fn ($query) => $query->where('booking_type', $this->bookingType))
-            ->when($this->branchId, fn ($query) => $query->where('branch_id', $this->branchId))
-            ->when($this->urgentOnly, fn ($query) => $query->where('is_urgent', true));
+            ->when($applyFilters && $this->status !== '', fn ($query) => $query->where('status', $this->status))
+            ->when($applyFilters && $this->bookingType !== '', fn ($query) => $query->where('booking_type', $this->bookingType))
+            ->when($applyFilters && $this->branchId, fn ($query) => $query->where('branch_id', $this->branchId))
+            ->when($applyFilters && $this->urgentOnly, fn ($query) => $query->where('is_urgent', true));
     }
 }

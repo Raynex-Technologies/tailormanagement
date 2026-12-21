@@ -3,17 +3,87 @@
 namespace App\Services\WhatsApp;
 
 use App\Contracts\WhatsAppProvider;
+use App\Data\WhatsApp\TemplateDefinition;
 use App\Jobs\SendWhatsappMessage;
+use App\Jobs\SendOrderDueDateNotice;
+use App\Models\Customer;
+use App\Models\CustomerMessageAction;
+use App\Models\Order;
+use App\Models\Scopes\BranchScope;
 use App\Models\SmsLog;
 use App\Models\WhatsappContact;
 use App\Models\WhatsappIntegration;
 use App\Models\WhatsappMessage;
 use App\Models\WhatsappTemplate;
+use App\Services\Sms\SmsNotificationGate;
 use Illuminate\Database\Eloquent\Model;
 
 class WhatsAppService
 {
     public function __construct(protected WhatsAppProvider $provider, protected WhatsAppPhoneNormalizer $phones) {}
+
+    public function notificationCustomer(?Model $reference, int $branchId): ?Customer
+    {
+        if (! $reference || (int) $reference->getAttribute('branch_id') !== $branchId) {
+            return null;
+        }
+
+        $customerId = $reference instanceof Customer ? $reference->getKey() : $reference->getAttribute('customer_id');
+        if (! $customerId && $reference->getAttribute('order_id')) {
+            $customerId = Order::withoutGlobalScopes()->where('branch_id', $branchId)
+                ->whereKey($reference->getAttribute('order_id'))->value('customer_id');
+        }
+
+        return $customerId ? Customer::withoutGlobalScopes()->where('branch_id', $branchId)->find($customerId) : null;
+    }
+
+    public function recipientFailure(?Customer $customer, string $phone, WhatsappTemplate $template): ?string
+    {
+        if (! $customer || ! $customer->whatsapp_opted_in_at) {
+            return 'whatsapp_opt_in_required';
+        }
+
+        if ($this->phones->normalize($customer->whatsapp_phone) !== $this->phones->normalize($phone)) {
+            return 'whatsapp_recipient_changed';
+        }
+
+        if (in_array('MARKETING', [$template->category, data_get($template->meta_status_details, 'twilio_category')], true)
+            && ! $customer->whatsapp_marketing_opted_in_at) {
+            return 'whatsapp_marketing_opt_in_required';
+        }
+
+        return null;
+    }
+
+    public function queuedNotificationFailure(WhatsappMessage $message, WhatsappTemplate $template): ?string
+    {
+        $code = $message->safe_metadata['notification_code'] ?? null;
+        if (! $code && ! $message->customer_id) {
+            return null;
+        }
+
+        $branchId = (int) $message->branch_id;
+        $route = $code ? ($message->integration->notification_routes[$code] ?? null) : null;
+        if ($route && (int) ($route['template_id'] ?? 0) !== (int) $template->id) {
+            return 'whatsapp_template_binding_changed';
+        }
+        $customer = Customer::withoutGlobalScopes()->where('branch_id', $branchId)->find($message->customer_id);
+        if ($message->context_type || $message->context_id) {
+            $reference = $message->context()->withoutGlobalScope(BranchScope::class)->first();
+            if (! $customer || $this->notificationCustomer($reference, $branchId)?->id !== $customer->id) {
+                return 'whatsapp_recipient_changed';
+            }
+            if ($code === 'order_due_date_reminder' && $reference instanceof Order
+                && (! in_array($reference->status, SendOrderDueDateNotice::STATUSES, true)
+                    || $reference->due_date?->toDateString() !== ($message->safe_metadata['due_date'] ?? null)
+                    || ! $reference->due_date || $reference->due_date->isBefore(today()))) {
+                return 'order_due_date_notice_stale';
+            }
+        }
+
+        return ($code ? app(SmsNotificationGate::class)->reasonWhatsappDisabled($code, $branchId) : null)
+            ?? $this->recipientFailure($customer, $message->phone, $template);
+    }
 
     public function testConnection(WhatsappIntegration $integration): array
     {
@@ -76,6 +146,18 @@ class WhatsAppService
         if (! $resolved['success']) {
             return $resolved;
         }
+        $definition = TemplateDefinition::fromArray($template->only(['components']));
+        $encryptedActionToken = null;
+        if (config('twilio.active') && ($action = $definition->customerAction())) {
+            if (! $context || ! $customerId || ! in_array($metadata['notification_code'] ?? null, CustomerMessageAction::EVENTS[$action] ?? [], true)) {
+                return $this->rejected('customer_action_unavailable', 'This customer action requires a matching event and recipient.');
+            }
+            $token = app(CustomerMessageActions::class)->issue($action, $branchId, $customerId, $phone, $context, $values);
+            if (! $token) {
+                return $this->rejected('customer_action_unavailable', 'The record for this customer action is unavailable.');
+            }
+            $encryptedActionToken = \Illuminate\Support\Facades\Crypt::encryptString($token);
+        }
         $contact = WhatsappContact::firstOrCreate(
             ['whatsapp_integration_id' => $integration->id, 'phone' => $phone],
             ['branch_id' => $branchId, 'customer_id' => $customerId]
@@ -106,6 +188,10 @@ class WhatsAppService
                 'language' => $template->language,
                 'components' => $resolved['components'],
                 'notification_code' => $metadata['notification_code'] ?? null,
+                'action_token' => $encryptedActionToken,
+                'action_payment_id' => $values['_order_payment_id'] ?? null,
+                'due_date' => ($metadata['notification_code'] ?? null) === 'order_due_date_reminder' && $context instanceof Order
+                    ? $context->due_date?->toDateString() : null,
                 'actor_id' => $metadata['actor_id'] ?? null,
             ],
         ]);

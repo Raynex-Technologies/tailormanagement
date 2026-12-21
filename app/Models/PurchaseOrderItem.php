@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -63,6 +64,6 @@ class PurchaseOrderItem extends Model
      */
     public function getPendingQtyAttribute(): float
     {
-        return $this->qty_ordered - $this->qty_received;
+        return BigDecimal::of($this->qty_ordered ?? '0')->minus($this->qty_received ?? '0')->toFloat();
     }
 }

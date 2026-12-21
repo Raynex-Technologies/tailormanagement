@@ -15,7 +15,7 @@ class WhatsappIntegration extends Model
 
     protected function casts(): array
     {
-        return ['twilio_auth_token' => 'encrypted', 'enabled' => 'boolean', 'access_token' => 'encrypted', 'app_secret' => 'encrypted', 'webhook_verify_token' => 'encrypted', 'last_checked_at' => 'datetime', 'last_connected_at' => 'datetime', 'webhook_checked_at' => 'datetime'];
+        return ['notification_routes' => 'array', 'twilio_auth_token' => 'encrypted', 'enabled' => 'boolean', 'access_token' => 'encrypted', 'app_secret' => 'encrypted', 'webhook_verify_token' => 'encrypted', 'last_checked_at' => 'datetime', 'last_connected_at' => 'datetime', 'webhook_checked_at' => 'datetime'];
     }
 
     public function branch(): BelongsTo

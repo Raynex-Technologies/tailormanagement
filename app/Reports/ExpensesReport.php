@@ -225,6 +225,7 @@ class ExpensesReport
             ->select([
                 'expenses.id as source_id',
                 DB::raw("'expense' as source_type"),
+                DB::raw('NULL as order_id'),
                 'expenses.expense_date as expense_date',
                 'expenses.expense_date as sort_at',
                 'expenses.amount as amount',
@@ -254,6 +255,7 @@ class ExpensesReport
             ->select([
                 'order_expenses.id as source_id',
                 DB::raw("'order_expense' as source_type"),
+                'orders.id as order_id',
                 DB::raw('DATE(order_expenses.created_at) as expense_date'),
                 'order_expenses.created_at as sort_at',
                 'order_expenses.amount as amount',

@@ -22,6 +22,7 @@ use App\Models\PaymentMethod;
 use App\Services\Sms\Templates\OrderSmsTemplates;
 use App\Support\InvoicePdfRenderer;
 use App\Support\Orders\OrderPackagePresenter;
+use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -94,7 +95,7 @@ class OrderPackagePresentationTest extends TestCase
         $this->assertSame('1050000.00', (string) $fixture['order']->fresh()->subtotal);
         $this->assertSame(
             '1050000.00',
-            (string) $fixture['order']->lines()->sum('line_total')
+            (string) BigDecimal::of($fixture['order']->lines()->sum('line_total'))->toScale(2)
         );
     }
 
@@ -162,7 +163,7 @@ class OrderPackagePresentationTest extends TestCase
         $pdf = app(InvoicePdfRenderer::class)->render($invoice, $settings, $paymentMethods, $templates->first());
         $this->assertStringStartsWith('%PDF-', $pdf);
         $this->assertSame('1050000.00', (string) $invoice->fresh()->subtotal);
-        $this->assertSame('1050000.00', (string) $invoice->lines()->sum('line_total'));
+        $this->assertSame('1050000.00', (string) BigDecimal::of($invoice->lines()->sum('line_total'))->toScale(2));
     }
 
     public function test_delivery_note_groups_package_contents_and_preserves_canonical_quantities(): void

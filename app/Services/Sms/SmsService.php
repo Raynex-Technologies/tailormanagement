@@ -39,11 +39,11 @@ class SmsService
         $whatsappTemplateBody = (SmsTemplate::supportsWhatsappTemplates() ? ($templates->whatsapp_templates[$templateCode] ?? null) : null) ?: $templateBody;
         $whatsappMessage = app(SmsTemplateRenderer::class)->render($whatsappTemplateBody, $data);
 
-        $smsReason = $gate->reasonSmsDisabled($templateCode);
         $branchId = $reference?->getAttribute('branch_id') ?? BranchContext::requireId();
+        $smsReason = $gate->reasonSmsDisabled($templateCode, $branchId);
         $whatsappConfig = WhatsappIntegration::forBranch($branchId);
-        $whatsappReason = $whatsappConfig->enabled
-            ? $gate->reasonWhatsappDisabled($templateCode)
+        $whatsappReason = $whatsappConfig->enabled && $templateCode !== 'booking_verification'
+            ? $gate->reasonWhatsappDisabled($templateCode, $branchId)
             : SmsNotificationGate::WHATSAPP_GLOBAL_DISABLED;
 
         $smsLog = $smsReason === null
@@ -51,7 +51,7 @@ class SmsService
             : $this->createSkippedLog($templateCode, $to, $message, $smsReason, $reference, $actor, 'beem');
 
         $whatsappLog = null;
-        if ($whatsappConfig->enabled) {
+        if ($whatsappConfig->enabled && $templateCode !== 'booking_verification') {
             $whatsappLog = $whatsappReason === null
                 ? $this->sendWhatsappTemplateIfPhonePresent($templateCode, $to, $whatsappTemplateBody, $whatsappMessage, $data, $reference, $actor)
                 : $this->createSkippedLog($templateCode, $to, $whatsappMessage, $whatsappReason, $reference, $actor, (config('twilio.active') ? 'twilio_whatsapp' : 'meta_whatsapp'));
@@ -72,7 +72,7 @@ class SmsService
     public function send(string $to, string $message, ?Model $reference = null, ?User $actor = null, ?string $templateCode = null, ?SmsRetry $retry = null): SmsLog
     {
         if ($templateCode !== null) {
-            $reason = app(SmsNotificationGate::class)->reasonDisabled($templateCode);
+            $reason = app(SmsNotificationGate::class)->reasonSmsDisabled($templateCode, $reference?->getAttribute('branch_id') ?? BranchContext::id());
 
             if ($reason !== null) {
                 return $this->createSkippedLog($templateCode, $to, $message, $reason, $reference, $actor, 'beem');
@@ -80,7 +80,6 @@ class SmsService
         }
 
         Log::debug('SmsService::send called', [
-            'to_raw' => $to,
             'message_length' => strlen($message),
             'reference' => $reference ? $reference->getMorphClass().'#'.$reference->getKey() : null,
             'actor_id' => $actor?->id,
@@ -98,7 +97,7 @@ class SmsService
             'provider' => 'beem',
             'template_code' => $templateCode,
             'to' => $normalizedPhone ?? $to, // Store normalized if available, original otherwise
-            'message' => $message,
+            'message' => $templateCode === 'booking_verification' ? '[Verification code redacted]' : $message,
             'status' => SmsStatus::Queued,
             'skip_reason' => null,
             'provider_message_id' => null,
@@ -126,7 +125,7 @@ class SmsService
                 'provider_response' => json_encode(['error' => 'SMS disabled']),
             ]);
 
-            Log::info('SMS disabled - not sent', ['to' => $to, 'log_id' => $smsLog->id]);
+            Log::info('SMS disabled - not sent', ['log_id' => $smsLog->id]);
 
             return $smsLog;
         }
@@ -138,7 +137,7 @@ class SmsService
                 'provider_response' => json_encode(['error' => 'Invalid phone number format']),
             ]);
 
-            Log::warning('SMS failed - invalid phone', ['to' => $to, 'log_id' => $smsLog->id]);
+            Log::warning('SMS failed - invalid phone', ['log_id' => $smsLog->id]);
 
             return $smsLog;
         }
@@ -158,45 +157,45 @@ class SmsService
         }
 
         try {
-            Log::info('SMS sending to Beem API', ['to' => $normalizedPhone, 'log_id' => $smsLog->id]);
+            Log::info('SMS sending to Beem API', ['log_id' => $smsLog->id]);
             // Send via Beem client
             $response = $this->beemClient->send($normalizedPhone, $message);
+            $providerResponse = $templateCode === 'booking_verification'
+                ? array_intersect_key($response['raw_response'], array_flip(['http_status', 'outcome_unknown']))
+                : $response['raw_response'];
 
             // Update log based on response
             if ($response['success']) {
                 $smsLog->update([
                     'status' => SmsStatus::Sent,
                     'provider_message_id' => $response['message_id'],
-                    'provider_response' => json_encode($response['raw_response']),
+                    'provider_response' => json_encode($providerResponse),
                 ]);
 
                 Log::info('SMS sent successfully', [
-                    'to' => $normalizedPhone,
                     'log_id' => $smsLog->id,
                     'message_id' => $response['message_id'],
                 ]);
             } else {
                 $smsLog->update([
                     'status' => SmsStatus::Failed,
-                    'provider_response' => json_encode($response['raw_response']),
+                    'provider_response' => json_encode($providerResponse),
                 ]);
 
                 Log::warning('SMS sending failed', [
-                    'to' => $normalizedPhone,
                     'log_id' => $smsLog->id,
-                    'response' => $response['raw_response'],
+                    'http_status' => $response['http_status'] ?? null,
                 ]);
             }
         } catch (\Exception $e) {
             $smsLog->update([
                 'status' => SmsStatus::Failed,
-                'provider_response' => json_encode(['error' => $e->getMessage(), 'outcome_unknown' => true]),
+                'provider_response' => json_encode(['error' => 'SMS provider request interrupted', 'outcome_unknown' => true]),
             ]);
 
             Log::error('SMS exception', [
-                'to' => $normalizedPhone,
                 'log_id' => $smsLog->id,
-                'error' => $e->getMessage(),
+                'exception' => $e::class,
             ]);
         }
 
@@ -220,7 +219,7 @@ class SmsService
                 'provider' => 'beem',
                 'template_code' => $templateCode,
                 'to' => 'missing',
-                'message' => $message,
+                'message' => $templateCode === 'booking_verification' ? '[Verification code redacted]' : $message,
                 'status' => SmsStatus::Failed,
                 'skip_reason' => null,
                 'provider_message_id' => null,
@@ -289,25 +288,22 @@ class SmsService
         $settings = SmsTemplate::instance()->settingsFor($templateCode) ?? [];
         $templateName = (string) ($settings['whatsapp_template_name'] ?? $templateCode);
         $templateLanguage = $settings['whatsapp_template_language'] ?? null;
+        $route = WhatsappIntegration::forBranch($branchId)->notification_routes[$templateCode] ?? null;
         $template = WhatsappTemplate::withoutGlobalScopes()
             ->where('branch_id', $branchId)
             ->whereHas('integration', fn ($query) => $query->where('enabled', true))
-            ->where('name', $templateName)
-            ->when($templateLanguage, fn ($query, $language) => $query->where('language', $language))
+            ->when($route,
+                fn ($query) => $query->whereKey($route['template_id'] ?? 0),
+                fn ($query) => $query->where('name', $templateName)
+                    ->when($templateLanguage, fn ($query, $language) => $query->where('language', $language)))
             ->whereRaw(config('twilio.active') ? 'UPPER(twilio_status) = ?' : 'UPPER(meta_status) = ?', ['APPROVED'])
             ->whereNull('deleted_at_meta')
             ->orderByDesc('last_synced_at')
             ->first();
-        $customerId = $this->customerIdFor($reference);
-        $customer = $customerId ? Customer::withoutGlobalScopes()->where('branch_id', $branchId)->find($customerId) : null;
-        $reason = null;
-        if (! $template) {
-            $reason = 'whatsapp_template_missing_or_unapproved';
-        } elseif (! $customer || ! $customer->whatsapp_opted_in_at) {
-            $reason = 'whatsapp_opt_in_required';
-        } elseif ($template->category === 'MARKETING' && ! $customer->whatsapp_marketing_opted_in_at) {
-            $reason = 'whatsapp_marketing_opt_in_required';
-        }
+        $customer = $this->whatsappClient->notificationCustomer($reference, $branchId);
+        $reason = $template
+            ? $this->whatsappClient->recipientFailure($customer, $to, $template)
+            : 'whatsapp_template_missing_or_unapproved';
         if (! $normalizedPhone || $reason) {
             return $this->createSkippedLog($templateCode, $to, $renderedMessage, $reason ?: 'invalid_phone', $reference, $actor, (config('twilio.active') ? 'twilio_whatsapp' : 'meta_whatsapp'));
         }
@@ -319,7 +315,7 @@ class SmsService
             'reference_type' => $reference?->getMorphClass(), 'reference_id' => $reference?->getKey(), 'created_by' => $actor?->id,
         ]);
         $result = $this->whatsappClient->queueTemplate(
-            $branchId, $normalizedPhone, $template, $data, $customerId, $reference,
+            $branchId, $normalizedPhone, $template, $data, $customer->id, $reference,
             ['notification_code' => $templateCode, 'actor_id' => $actor?->id, 'rendered_message' => $renderedMessage, 'sms_log_id' => $smsLog->id]
         );
         if (! $result['success']) {
@@ -327,8 +323,6 @@ class SmsService
 
             return $smsLog->fresh();
         }
-        $smsLog->update(['whatsapp_message_id' => $result['message_id'], 'provider_response' => json_encode($result)]);
-
         return $smsLog->fresh();
     }
 
@@ -353,7 +347,15 @@ class SmsService
 
     public function retryFailedLog(SmsLog $log, ?User $actor = null, ?SmsRetry $retry = null): SmsLog
     {
+        if ($log->template_code === 'booking_verification') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['retry' => 'Request a new booking verification code.']);
+        }
         $reference = $log->reference;
+        if ($reference && ($customer = $this->whatsappClient->notificationCustomer($reference, (int) $log->branch_id))
+            && strtolower((string) $log->provider) === 'beem'
+            && Phone::toE164Tz($customer->phone) !== Phone::toE164Tz($log->to)) {
+            return $this->createSkippedLog($log->template_code ?? '', $log->to, $log->message, 'recipient_changed', $reference, $actor);
+        }
         $provider = strtolower((string) $log->provider);
 
         if ($provider === 'meta_whatsapp' && config('twilio.active')) {
@@ -370,11 +372,14 @@ class SmsService
                 $snapshot = $original->safe_metadata ?: [];
                 $template = WhatsappTemplate::withoutGlobalScopes()->where('branch_id', $log->branch_id)->find($snapshot['template_id'] ?? 0);
                 $customer = Customer::withoutGlobalScopes()->where('branch_id', $log->branch_id)->find($original->customer_id);
-                if (! $template || ! $template->isSendable() || $template->twilio_content_sid !== ($snapshot['twilio_content_sid'] ?? null)
-                    || ! $customer?->whatsapp_opted_in_at || ($template->category === 'MARKETING' && ! $customer->whatsapp_marketing_opted_in_at)) {
+                if (! $customer || ! $template || ! $template->isSendable() || $template->twilio_content_sid !== ($snapshot['twilio_content_sid'] ?? null)
+                    || $log->to !== $original->phone || $this->whatsappClient->queuedNotificationFailure($original, $template)) {
                     throw \Illuminate\Validation\ValidationException::withMessages(['retry' => 'An unchanged approved template and current customer consent are required.']);
                 }
                 $values = [];
+                if (isset($snapshot['action_payment_id'])) {
+                    $values['_order_payment_id'] = $snapshot['action_payment_id'];
+                }
                 foreach ($snapshot['components'] ?? [] as $position => $value) {
                     $key = $template->variable_mappings[$position] ?? null;
                     if (is_string($key)) {
@@ -384,6 +389,9 @@ class SmsService
 
                 return \Illuminate\Support\Facades\DB::transaction(function () use ($original, $log, $actor, $template, $values, $customer, $reference) {
                     $locked = \App\Models\WhatsappMessage::withoutGlobalScopes()->lockForUpdate()->findOrFail($original->id);
+                    if ($locked->status !== 'failed' || in_array($locked->failure_code, ['delivery_unknown', 'request_outcome_unknown'], true)) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['retry' => 'Reconcile the original WhatsApp delivery before retrying.']);
+                    }
                     $existingId = $locked->safe_metadata['retry_sms_log_id'] ?? null;
                     if ($existingId) {
                         $existing = SmsLog::withoutGlobalScopes()->where('branch_id', $log->branch_id)->find($existingId);
@@ -443,7 +451,7 @@ class SmsService
             'provider' => $provider,
             'template_code' => $templateCode,
             'to' => $normalizedPhone ?? $to ?? 'missing',
-            'message' => $message,
+            'message' => $templateCode === 'booking_verification' ? '[Verification code redacted]' : $message,
             'status' => SmsStatus::Skipped,
             'skip_reason' => $reason,
             'provider_message_id' => null,
@@ -478,23 +486,4 @@ class SmsService
         return $variables;
     }
 
-    protected function customerIdFor(?Model $reference): ?int
-    {
-        if (! $reference) {
-            return null;
-        }
-        if ($reference instanceof Customer) {
-            return (int) $reference->getKey();
-        }
-        $customerId = $reference->getAttribute('customer_id');
-        if ($customerId) {
-            return (int) $customerId;
-        }
-        $orderId = $reference->getAttribute('order_id');
-        if ($orderId) {
-            return \App\Models\Order::withoutGlobalScopes()->whereKey($orderId)->value('customer_id');
-        }
-
-        return null;
-    }
 }
