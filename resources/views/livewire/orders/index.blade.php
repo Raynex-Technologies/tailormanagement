@@ -28,7 +28,7 @@
                     'orders' => [__('Total Orders this month'), 'yellow', __('Orders placed each month.')],
                     'amount' => [__('Amount'), 'sky', __('Value of orders placed each month.')],
                     'paid' => [__('Paid Amount'), 'green', __('Payments received each month, including older orders.')],
-                    'balance' => [__('Balance'), 'blue', __('Unpaid balance by order month at month end. Current month through today.')],
+                    'balance' => [__('Balance'), 'orange', __('Unpaid balance by order month at month end. Current month through today.')],
                 ];
             @endphp
             <section class="studio-orders-overview mb-5" aria-labelledby="orders-kpis-heading">

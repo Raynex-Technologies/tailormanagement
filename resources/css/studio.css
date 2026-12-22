@@ -822,10 +822,7 @@ body.app-layout.studio-shell {
 
 .studio-order-kpi[data-kpi-tone="sky"] { --kpi-color: var(--color-sky-400); }
 .studio-order-kpi[data-kpi-tone="green"] { --kpi-color: var(--color-green-500); }
-.studio-order-kpi[data-kpi-tone="blue"] {
-    --kpi-color: var(--color-blue-600);
-    --kpi-footer-text: var(--color-white);
-}
+.studio-order-kpi[data-kpi-tone="orange"] { --kpi-color: oklch(0.7 0.2 51.73); }
 
 .studio-order-kpi-inner {
     border-radius: 1.1rem;
